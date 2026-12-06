@@ -19,7 +19,7 @@ format:
 
 # Summary
 
-This report investigates how accurately passenger survival on the RMS *Titanic* can be predicted from pre-departure demographic and ticket records, and whether domain-informed optional predictors and interactions improve upon a core set of correlation-selected features. Using the publicly available Kaggle Titanic dataset (891 labelled passengers partitioned via a 70/30 stratified split into 623 development observations and 268 held-out test observations, plus 418 unlabelled test records), we perform exploratory data analysis, fold-isolated missing-value imputation and correlation-based feature selection, and evaluate regularized logistic regression pipelines. On the development set, five-fold stratified cross-validation accuracy rises from 61.6% for a majority-class baseline to 77.8% for a five-feature logistic regression model and 82.2% (area under the receiver operating characteristic curve of 0.870) when adding age, family size, passenger title indicators, and the interaction between sex and passenger class. On the independent held-out test set, the extended logistic regression model achieves 84.3% accuracy and an F1 score of 0.784, confirming that passenger sex, youth and marital titles, ticket class, and family structure are the strongest predictors of survival. These results reflect statistical associations within a single historical disaster where age and cabin records were not missing completely at random, and they should not be interpreted as causal effects.
+This report investigates how accurately passenger survival on the RMS *Titanic* can be predicted from pre-departure demographic and ticket records, and whether domain-informed optional predictors and interactions improve upon a core set of correlation-selected features. Using the publicly available Kaggle Titanic dataset (891 labelled passengers partitioned via a 70/30 stratified split into 623 development observations and 268 held-out test observations, plus 418 unlabelled test records), we perform exploratory data analysis, fold-isolated missing-value imputation and correlation-based feature selection, and evaluate regularized logistic regression pipelines. On the development set, five-fold stratified cross-validation accuracy rises from 61.6% for a majority-class baseline to 77.8% for a five-feature logistic regression model and 82.3% for the extended model. On the independent held-out test set, the extended logistic regression model achieves 84.7% accuracy and an F1 score of 0.790. These results reflect statistical associations within a single historical disaster where age and cabin records were not missing completely at random, and they should not be interpreted as causal effects.
 
 # Introduction
 
@@ -36,8 +36,6 @@ We use Python with pandas [@mckinney2010], scikit-learn [@pedregosa2011], matplo
 ```{python}
 #| label: setup
 from pathlib import Path
-import sys
-import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -53,7 +51,6 @@ def find_root(start=Path.cwd()):
             return p
     return start
 ROOT = find_root()
-PROC_DIR = ROOT / "data" / "processed"
 ```
 
 ## Training and test data
@@ -281,305 +278,59 @@ In short, a passenger's chance of survival depended most on being a woman, trave
 
 Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in Figure 4, and a feature that is weak on its own may still help a model. Second, our development set contains only 623 passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
 
-```{python}
-#| label: model-inputs
-import sys
-
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from scripts.clean_validate_split import learn_fill_values, preprocess
-
-train = pd.read_csv(PROC_DIR / "train_split.csv")
-holdout_p = pd.read_csv(PROC_DIR / "holdout_processed.csv")
-CANDIDATES = ["Sex_female", "Pclass", "HasCabin", "FareLog", "IsAlone", "Embarked_C",
-              "Age", "Parch", "FamilySize", "SibSp", "AgeMissing"]
-K, REDUNDANT_AT = 5, 0.70
-```
-
 # Predictive modelling with logistic regression
 
-In this section, we build a classification pipeline using logistic regression [@pedregosa2011] combined with feature standardization. During five-fold stratified cross-validation, imputation values and selected features are learned separately within each training fold. The validation fold is processed using the corresponding training-fold values and selected features. Standardization is also fitted within the modelling pipeline, ensuring that information from each validation fold does not influence model fitting.
+The model was fit and evaluated by the project script. During five-fold stratified cross-validation, imputation values, scaling parameters, and the five core feature selections were learned separately within each training fold. The extended model also included age, family size, passenger-title indicators, and the sex-by-class interaction.
 
-To connect our exploratory findings with the modelling stage without repeating the individual feature analyses, we test whether adding the optional features kept in the processed data (age, family size, and the passenger title indicators for "Master", "Miss", and "Mrs") together with the interaction between sex and passenger class identified in Figure 4 improves cross-validation performance over the five predictors selected independently within each cross-validation training fold.
+The saved cross-validation results compare a majority-class baseline with the five-feature and extended logistic regression models.
 
 ```{python}
 #| label: model-comparison
-from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import Pipeline
-from sklearn.model_selection import StratifiedKFold, cross_validate
-from sklearn.metrics import roc_auc_score, confusion_matrix, roc_curve, accuracy_score, precision_score, recall_score, f1_score
-
-train_mod = pd.read_csv(PROC_DIR / "train_processed.csv")
-holdout_mod = holdout_p.copy()
-test_mod = pd.read_csv(PROC_DIR / "test_processed.csv")
-selected_5 = (PROC_DIR / "selected_features.txt").read_text().strip().splitlines()
-
-# Create the sex-by-class interaction for the final datasets.
-for df_m in (train_mod, holdout_mod, test_mod):
-    df_m["Sex_x_Pclass"] = df_m["Sex_female"] * df_m["Pclass"]
-
-extended_cols = selected_5 + [
-    "Age", "FamilySize", "Sex_x_Pclass", "Title_Master", "Title_Miss", "Title_Mrs"
-]
-
-y_train = train["Survived"]
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
-scoring = ["accuracy", "precision", "recall", "f1", "roc_auc"]
-
-
-def prepare_fold_data(train_idx, val_idx):
-    """Preprocess each fold using imputation values learned from its training part only."""
-    fold_train_raw = train.iloc[train_idx].copy()
-    fold_val_raw = train.iloc[val_idx].copy()
-
-    # Learn imputation values from this training fold only.
-    fold_fill_values = learn_fill_values(fold_train_raw)
-
-    # Apply the same fold-specific values to training and validation data.
-    fold_train = preprocess(fold_train_raw, fold_fill_values)
-    fold_val = preprocess(fold_val_raw, fold_fill_values)
-
-    # Create the interaction feature.
-    for df_fold in (fold_train, fold_val):
-        df_fold["Sex_x_Pclass"] = df_fold["Sex_female"] * df_fold["Pclass"]
-
-    return fold_train, fold_val
-
-
-def select_fold_features(fold_train):
-    """Select five features using correlations calculated on the training fold only."""
-    fold_corr = fold_train[["Survived"] + CANDIDATES].corr()
-
-    ranked = (
-        fold_corr["Survived"]
-        .drop("Survived")
-        .abs()
-        .sort_values(ascending=False)
-        .index
-    )
-
-    chosen = []
-    for feature in ranked:
-        if len(chosen) == K:
-            break
-
-        if all(
-            abs(fold_corr.loc[feature, selected]) < REDUNDANT_AT
-            for selected in chosen
-        ):
-            chosen.append(feature)
-
-    return chosen
-
-
-# The dummy classifier does not use the predictors.
-dummy_res = cross_validate(
-    DummyClassifier(strategy="most_frequent"),
-    np.zeros((len(y_train), 1)),
-    y_train,
-    cv=cv,
-    scoring=["accuracy", "roc_auc"]
-)
-
-cv_rows = [{
-    "Model": "Baseline (most frequent outcome)",
-    "Number of features": 0,
-    "CV accuracy (mean ± SD)": f"{dummy_res['test_accuracy'].mean():.3f} ± {dummy_res['test_accuracy'].std():.3f}",
-    "Precision": 0.0,
-    "Recall": 0.0,
-    "F1-score": 0.0,
-    "ROC-AUC": dummy_res["test_roc_auc"].mean(),
-}]
-
-for label, extras in [
-    ("Logistic regression (5 selected features)", []),
-    ("Logistic regression (5 selected + optional & sex-by-class interaction)",
-     ["Age", "FamilySize", "Sex_x_Pclass", "Title_Master", "Title_Miss", "Title_Mrs"]),
-]:
-    fold_results = []
-    fold_counts = []
-
-    for train_idx, val_idx in cv.split(train, y_train):
-        # Preprocessing and feature selection use the training fold only.
-        fold_train, fold_val = prepare_fold_data(train_idx, val_idx)
-        fold_selected = select_fold_features(fold_train)
-
-        cols = fold_selected + [f for f in extras if f not in fold_selected]
-        fold_counts.append(len(cols))
-
-        pipe = Pipeline([
-            ("scaler", StandardScaler()),
-            ("logreg", LogisticRegression(C=1.0, max_iter=1000, random_state=SEED)),
-        ])
-
-        pipe.fit(fold_train[cols], fold_train["Survived"])
-
-        actual = fold_val["Survived"]
-        predicted = pipe.predict(fold_val[cols])
-        probabilities = pipe.predict_proba(fold_val[cols])[:, 1]
-
-        fold_results.append({
-            "accuracy": accuracy_score(actual, predicted),
-            "precision": precision_score(actual, predicted, zero_division=0),
-            "recall": recall_score(actual, predicted),
-            "f1": f1_score(actual, predicted),
-            "roc_auc": roc_auc_score(actual, probabilities),
-        })
-
-    results = pd.DataFrame(fold_results)
-
-    cv_rows.append({
-        "Model": label,
-        "Number of features": round(np.mean(fold_counts), 1),
-        "CV accuracy (mean ± SD)": f"{results['accuracy'].mean():.3f} ± {results['accuracy'].std(ddof=0):.3f}",
-        "Precision": results["precision"].mean(),
-        "Recall": results["recall"].mean(),
-        "F1-score": results["f1"].mean(),
-        "ROC-AUC": results["roc_auc"].mean(),
-    })
-
-display(pd.DataFrame(cv_rows).round(3))
+pd.read_csv(ROOT / "results" / "tables" / "cross_validation_metrics.csv").round(3)
 ```
 
-*Table 8. Five-fold stratified cross-validation performance comparing the majority-class baseline, logistic regression on five features selected by correlation within each training fold, and logistic regression adding the optional features and the interaction between sex and passenger class.*
+*Table 8. Saved five-fold cross-validation metrics for the baseline, five-feature, and extended logistic regression models.*
 
-Table 8 presents the performance of the logistic regression models evaluated using five-fold stratified cross-validation. The model using five features selected independently within each training fold achieved a mean accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829), exceeding the majority-class baseline accuracy of 61.6%. Including the optional predictors and the interaction between sex and passenger class increased mean accuracy to 82.2% (F1 = 0.756; ROC-AUC = 0.870), representing an improvement of 4.4 percentage points over the five-feature model. These findings suggest that the extended model provides better predictive performance on the development data. Performance on the independent held-out test set is reported separately in Section 3.1.
+The five-feature model achieved a mean cross-validation accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829), compared with 61.6% for the baseline. The extended model achieved a mean accuracy of 82.3% (F1 = 0.759; ROC-AUC = 0.870), an increase of 4.5 percentage points over the five-feature model. The saved fold-level results are available in `results/tables/cross_validation_fold_metrics.csv`.
 
 ## Diagnostic evaluation and feature weights
 
-We examine out-of-fold predictions and standardized coefficients for the extended logistic regression model using the 623-observation development set. We then evaluate the final model on the independent held-out test set of 268 passengers and generate survival predictions for Kaggle's original 418 unlabeled test observations.
+The following figure displays the saved out-of-fold confusion matrix and ROC curve for the extended model.
+
+![Figure 12. Saved out-of-fold confusion matrix and ROC curve for the extended logistic regression model.](../results/figures/out_of_fold_diagnostics.png)
+
+The chart uses one out-of-fold prediction for each of the 623 development passengers. Its confusion matrix contains 340 true negatives, 44 false positives, 66 false negatives, and 173 true positives.
+
+The coefficient plot is also loaded from the saved model outputs:
+
+![Figure 13. Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png)
+
+The final model was fitted on all 623 development passengers and evaluated once on the separate 268-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.
 
 ```{python}
-#| label: model-diagnostics
-ext_pipe = Pipeline([
-    ("scaler", StandardScaler()),
-    ("logreg", LogisticRegression(C=1.0, max_iter=1000, random_state=SEED)),
-])
-
-# Generate out-of-fold predictions with preprocessing and feature selection
-# performed independently within each training fold.
-oof_pred = np.zeros(len(train_mod), dtype=int)
-oof_prob = np.zeros(len(train_mod), dtype=float)
-
-for train_idx, val_idx in cv.split(train, y_train):
-    fold_train, fold_val = prepare_fold_data(train_idx, val_idx)
-
-    fold_selected = select_fold_features(fold_train)
-    optional = [
-        "Age", "FamilySize", "Sex_x_Pclass",
-        "Title_Master", "Title_Miss", "Title_Mrs"
-    ]
-    fold_cols = fold_selected + [
-        f for f in optional if f not in fold_selected
-    ]
-
-    fold_pipe = Pipeline([
-        ("scaler", StandardScaler()),
-        ("logreg", LogisticRegression(C=1.0, max_iter=1000, random_state=SEED)),
-    ])
-
-    fold_pipe.fit(fold_train[fold_cols], fold_train["Survived"])
-    oof_pred[val_idx] = fold_pipe.predict(fold_val[fold_cols])
-    oof_prob[val_idx] = fold_pipe.predict_proba(fold_val[fold_cols])[:, 1]
-
-cm = confusion_matrix(y_train, oof_pred)
-
-# Fit the final model using the complete development training set.
-# Imputation values and selected features are learned from that full set.
-ext_pipe.fit(train_mod[extended_cols], y_train)
-
-# Evaluate the final model on the independent held-out test set.
-y_holdout = holdout_mod["Survived"]
-holdout_pred = ext_pipe.predict(holdout_mod[extended_cols])
-
-print("Held-out accuracy:", round(accuracy_score(y_holdout, holdout_pred), 3))
-print("Held-out F1 score:", round(f1_score(y_holdout, holdout_pred), 3))
-print("Held-out confusion matrix:")
-print(confusion_matrix(y_holdout, holdout_pred))
-
-coefs = pd.Series(
-    ext_pipe.named_steps["logreg"].coef_[0],
-    index=extended_cols
-).sort_values()
-
-test_pred = ext_pipe.predict(test_mod[extended_cols])
-test_prob = ext_pipe.predict_proba(test_mod[extended_cols])[:, 1]
-
-pd.DataFrame({
-    "PassengerId": test_mod["PassengerId"],
-    "Survived": test_pred,
-    "PredictedProbability": test_prob.round(4),
-}).to_csv(PROC_DIR / "test_predictions.csv", index=False)
+#| label: heldout-metrics
+pd.read_csv(ROOT / "results" / "tables" / "heldout_metrics.csv").round(3)
 ```
 
-::: {.panel-tabset}
-
-#### Confusion matrix & ROC {.unnumbered}
+*Table 9. Saved evaluation metrics for the held-out data.*
 
 ```{python}
-#| label: plot-cm-roc
-#| fig-alt: "Out-of-fold confusion matrix showing 340 true negatives, 44 false positives, 67 false negatives, and 172 true positives, alongside an ROC curve with AUC 0.863."
-cm_pct = cm / cm.sum(axis=1, keepdims=True) * 100
-annot = np.array([
-    [f"{cm[i, j]}\n({cm_pct[i, j]:.1f}%)" for j in range(2)]
-    for i in range(2)
-])
-fpr, tpr, _ = roc_curve(y_train, oof_prob)
-oof_auc = roc_auc_score(y_train, oof_prob)
-
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.1))
-sns.heatmap(
-    cm, annot=annot, fmt="", cmap="Blues", cbar=False,
-    xticklabels=["Pred: Died", "Pred: Survived"],
-    yticklabels=["Actual: Died", "Actual: Survived"],
-    annot_kws={"size": 10, "weight": "bold"}, linewidths=1, linecolor="white", ax=ax1
+#| label: heldout-confusion-matrix
+pd.read_csv(
+    ROOT / "results" / "tables" / "heldout_confusion_matrix.csv",
+    index_col=0,
 )
-ax1.set_title("Out-of-fold confusion matrix")
-
-ax2.plot(fpr, tpr, color=SURV, lw=2, label=f"Logistic regression (AUC = {oof_auc:.3f})")
-ax2.plot([0, 1], [0, 1], ls="--", color="#888888", lw=1, label="Random baseline (AUC = 0.500)")
-ax2.set_xlabel("False positive rate")
-ax2.set_ylabel("True positive rate")
-ax2.set_title("Out-of-fold ROC curve")
-ax2.legend(loc="lower right", frameon=False, fontsize=9)
-fig.tight_layout()
-plt.show()
 ```
 
-#### Standardized coefficients {.unnumbered}
+*Table 10. Confusion matrix for the held-out data (150 true negatives, 15 false positives, 26 false negatives, and 77 true positives).*
 
-```{python}
-#| label: plot-coefs
-#| fig-alt: "Horizontal bar chart of standardized logistic regression coefficients showing positive weights for being female, the titles Mrs, Master, and Miss, and log fare, and negative weights for family size, passenger class, the interaction of female and class, age, and travelling alone."
-FEATURE_NAMES = {
-    "Sex_female": "Female", "Title_Mrs": "Title: Mrs", "Title_Master": "Title: Master",
-    "Title_Miss": "Title: Miss", "FareLog": "Fare (log)", "Embarked_C": "Boarded Cherbourg",
-    "IsAlone": "Travelling alone", "Sex_x_Pclass": "Female × Class", "Age": "Age",
-    "Pclass": "Passenger class", "FamilySize": "Family size",
-    "Parch": "Parents and children aboard",
-}
-fig, ax = plt.subplots(figsize=(7.5, 4.2))
-colors = [SURV if v > 0 else DIED for v in coefs.values]
-ax.barh([FEATURE_NAMES[c] for c in coefs.index], coefs.values, color=colors, height=0.68)
-ax.axvline(0, color="black", lw=0.8)
-ax.set_xlabel("Standardized logistic regression coefficient (log-odds per 1 SD)")
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 12. Out-of-fold confusion matrix and ROC curve (first tab) and standardized coefficients (second tab) for the extended logistic regression pipeline. Use the tabs to switch views.*
-
-Across the 623 development observations, the extended logistic regression model correctly classified 340 of 384 non-survivors (88.5%) and 172 of 239 survivors (72.0%), with a precision of 79.6% and an ROC-AUC of 0.863 (Figure 12). On the independent held-out test set of 268 passengers, the model achieved an accuracy of 84.3% and an F1 score of 0.784. The held-out confusion matrix showed 150 true negatives, 15 false positives, 27 false negatives, and 76 true positives. Predictions for Kaggle's original 418 unlabeled test observations were generated separately and were not used to calculate performance metrics.
+The model achieved 84.7% held-out accuracy and an F1 score of 0.790. Predictions for Kaggle's 418 unlabelled test passengers were saved separately and were not used to calculate these performance metrics.
 
 # Discussion and conclusions
 
-Using five-fold stratified cross-validation on the 623-observation development set, logistic regression achieved a mean accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829) with five features selected independently within each training fold, compared with 61.6% for the majority-class baseline. Incorporating additional predictors (age, family size, and passenger title indicators) and the interaction between sex and passenger class improved mean accuracy to 82.2% (F1 = 0.756; ROC-AUC = 0.870). On the independent held-out test set of 268 passengers, the extended model achieved 84.3% accuracy and an F1 score of 0.784. These results suggest that the extended logistic regression model provides better predictive performance than the five-feature model. The observed associations involving passenger sex and class are consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
+Using five-fold stratified cross-validation on the 623-passenger development set, the five-feature logistic regression model achieved a mean accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829), compared with 61.6% for the majority-class baseline. The extended model achieved a mean accuracy of 82.3% (F1 = 0.759; ROC-AUC = 0.870). On the independent 268-passenger holdout, it achieved 84.7% accuracy and an F1 score of 0.790. These results suggest that the extended model predicted survival more accurately in this evaluation, while the observed associations involving passenger sex and class remain consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
 
-Two main limitations apply to this analysis: (1) our findings describe statistical associations in a single 1912 dataset rather than causal effects, and missing values in age (20%) and cabin (77%) may not be missing completely at random; and (2) we evaluated default ridge regularization with a linear log-odds boundary, where recall on survivors (72.0%) remains lower than specificity on non-survivors (88.5%). An additional limitation is that the held-out evaluation uses a single stratified split, so performance estimates may vary across different partitions of the data. Future work can explore hyperparameter tuning of the regularization strength, probability threshold adjustment, or non-linear classifiers.
+Two main limitations apply to this analysis: (1) our findings describe statistical associations in a single 1912 dataset rather than causal effects, and missing values in age (20%) and cabin (77%) may not be missing completely at random; and (2) we evaluated default ridge regularization with a linear log-odds boundary, where out-of-fold recall on survivors (72.4%) remains lower than specificity on non-survivors (88.5%). An additional limitation is that the held-out evaluation uses a single stratified split, so performance estimates may vary across different partitions of the data. Future work can explore hyperparameter tuning of the regularization strength, probability threshold adjustment, or non-linear classifiers.
 
 # References
 
