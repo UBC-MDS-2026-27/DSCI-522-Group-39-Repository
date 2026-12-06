@@ -6,7 +6,7 @@ Tahir Hussain, Jaylon Huang, Rakshit Kapoor, and Teeba Obaid
 
 ## Summary
 
-This project investigates whether passenger information can predict survival on the Titanic. Using the Kaggle Titanic dataset (891 labelled training passengers and 418 unlabelled test passengers), we conduct exploratory data analysis, engineer domain-informed features, and evaluate regularized logistic regression models. The labelled training data is divided into a development set (70%, 623 passengers) and a held-out test set (30%, 268 passengers) using stratified sampling. Five-fold stratified cross-validation on the development set gives a mean accuracy of 77.8% for the five-feature logistic regression model and 82.2% for the extended model. The extended model achieves 84.3% accuracy and an F1 score of 0.784 on the held-out test set. We interpret observed patterns as associations in this historical dataset, not as evidence of cause and effect or as a basis for real-world decisions.
+This project investigates whether passenger information can predict survival on the Titanic. Using the Kaggle Titanic dataset (891 labelled training passengers and 418 unlabelled test passengers), we conduct exploratory data analysis, engineer domain-informed features, and evaluate regularized logistic regression models. The labelled training data is divided into a development set (70%, 623 passengers) and a held-out test set (30%, 268 passengers) using stratified sampling. Five-fold stratified cross-validation on the development set gives a mean accuracy of 77.8% for the five-feature logistic regression model and 82.3% for the extended model. The extended model achieves 84.7% accuracy and an F1 score of 0.790 on the held-out test set. We interpret observed patterns as associations in this historical dataset, not as evidence of cause and effect or as a basis for real-world decisions.
 
 ## Data
 
@@ -72,7 +72,25 @@ From the repository root, download the image version specified in `docker-compos
 docker compose pull
 ```
 
-### 4. Render the report
+### 4. Generate model outputs
+
+From the repository root, fit and evaluate the model using the processed pipeline data:
+
+```sh
+docker compose run --rm analysis-env \
+  uv run python scripts/fit_evaluate_model.py --seed 522
+```
+
+### Verify the model workflow
+
+Run the focused model workflow tests in the project container:
+
+```sh
+docker compose run --rm analysis-env \
+  uv run python -m unittest discover -s tests -p "test_fit_evaluate_model.py" -v
+```
+
+### 5. Render the report
 
 Render the report from the repository root:
 

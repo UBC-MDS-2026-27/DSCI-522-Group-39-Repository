@@ -1,0 +1,12 @@
+Feature,Label,Coefficient
+Sex_female,Female,1.537515701467479
+Pclass,Passenger class,-0.8882882152657068
+IsAlone,Travelling alone,-0.1497633479935461
+Embarked_C,Boarded Cherbourg,0.07506132893866979
+Parch,Parents and children aboard,0.17744765267172244
+Age,Age,-0.28869553221638344
+FamilySize,Family size,-0.8412215194286092
+Sex_x_Pclass,Female × Class,-0.6775893556839392
+Title_Master,Title: Master,0.6363459828520707
+Title_Miss,Title: Miss,0.4853383944791963
+Title_Mrs,Title: Mrs,0.540631177840856

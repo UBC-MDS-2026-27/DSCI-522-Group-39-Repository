@@ -1,0 +1,3 @@
+Outcome,Predicted: did not survive,Predicted: survived
+Actual: did not survive,340,44
+Actual: survived,66,173
