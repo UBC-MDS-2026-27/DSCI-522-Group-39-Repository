@@ -1,0 +1,12 @@
+Feature,Correlation with survival,Decision,Reason
+Female,0.543,Selected,"high correlation, not redundant"
+Passenger class,-0.366,Selected,"high correlation, not redundant"
+Cabin recorded,0.346,Not selected,near-duplicate of passenger class (r = -0.74)
+Fare (log),0.338,Not selected,near-duplicate of passenger class (r = -0.70)
+Travelling alone,-0.205,Selected,"high correlation, not redundant"
+Boarded Cherbourg,0.137,Selected,"high correlation, not redundant"
+Parents/children,0.115,Selected,"high correlation, not redundant"
+Age missing,-0.109,Not selected,top five already chosen
+Age,-0.076,Not selected,top five already chosen
+Family size,0.045,Not selected,top five already chosen
+Siblings/spouses,-0.02,Not selected,top five already chosen

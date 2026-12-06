@@ -1,0 +1,20 @@
+,Data type
+Pclass,int64
+Sex_female,int64
+Age,float64
+SibSp,int64
+Parch,int64
+Fare,float64
+FareLog,float64
+FamilySize,int64
+IsAlone,int64
+HasCabin,int64
+AgeMissing,int64
+Embarked_C,int64
+Embarked_Q,int64
+Embarked_S,int64
+Title_Master,int64
+Title_Miss,int64
+Title_Mr,int64
+Title_Mrs,int64
+Title_Rare,int64
