@@ -36,102 +36,24 @@ We use Python with pandas [@mckinney2010], scikit-learn [@pedregosa2011], matplo
 ```{python}
 #| label: setup
 from pathlib import Path
+import sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.patches import Patch
 import seaborn as sns
-from IPython.display import display
-from sklearn.feature_selection import mutual_info_classif
-from sklearn.model_selection import train_test_split
-import shutil
-import subprocess
-from zipfile import ZipFile
 
-SEED = 522  # fixed seed so that every teammate gets the same mutual-information values
+SEED = 522
 sns.set_theme(style="whitegrid", context="notebook")
 plt.rcParams.update({"figure.dpi": 110, "axes.titlesize": 12, "axes.labelsize": 11})
 SURV, DIED = "#0072B2", "#D55E00"
-PALETTE = {"Survived": SURV, "Did not survive": DIED}
 
-# The report is rendered from analysis/, so the data folder is one level up.
 def find_root(start=Path.cwd()):
     for p in [start, *start.parents]:
         if (p / "pyproject.toml").exists():
             return p
     return start
 ROOT = find_root()
-RAW_DIR, PROC_DIR = ROOT / "data" / "raw", ROOT / "data" / "processed"
-
-RAW_DIR.mkdir(parents=True, exist_ok=True)
-PROC_DIR.mkdir(parents=True, exist_ok=True)
-
-# Download the Kaggle data if the raw CSV files are not already present.
-train_path = RAW_DIR / "train.csv"
-test_path = RAW_DIR / "test.csv"
-
-if not (train_path.exists() and test_path.exists()):
-    kaggle_executable = shutil.which("kaggle")
-
-    if kaggle_executable is None:
-        raise RuntimeError(
-            "Kaggle CLI was not found. Run `uv sync` to install project dependencies."
-        )
-
-    print("Downloading Titanic data from Kaggle...")
-
-    subprocess.run(
-        [
-            kaggle_executable,
-            "competitions",
-            "download",
-            "-c",
-            "titanic",
-            "-p",
-            str(RAW_DIR),
-        ],
-        check=True,
-    )
-
-    zip_path = RAW_DIR / "titanic.zip"
-
-    # Extract the downloaded CSV files into data/raw/.
-    with ZipFile(zip_path, "r") as zip_file:
-        zip_file.extractall(RAW_DIR)
-
-    # Check that both required files were extracted.
-    missing_files = [
-        filename
-        for filename in ["train.csv", "test.csv"]
-        if not (RAW_DIR / filename).exists()
-    ]
-
-    if missing_files:
-        raise FileNotFoundError(
-            f"Expected files were not found after extraction: {missing_files}"
-        )
-
-    # Remove the ZIP file after extraction.
-    zip_path.unlink()
-
-    print("Titanic data downloaded and extracted successfully.")
-
-else:
-    print("Raw Titanic data already exists. Skipping download.")
-
-# Read the raw data.
-train = pd.read_csv(train_path)
-test = pd.read_csv(test_path)
-
-train, holdout = train_test_split(
-    train,
-    test_size=0.30,
-    stratify=train["Survived"],
-    random_state=SEED
-)
-
-print(f"Training data: {train.shape[0]} rows x {train.shape[1]} columns")
-print(f"Test data: {test.shape[0]} rows x {test.shape[1]} columns")
+PROC_DIR = ROOT / "data" / "processed"
 ```
 
 ## Training and test data
@@ -165,8 +87,12 @@ Table 1 describes each column in the data. The last column of the table says wha
 
 ```{python}
 #| label: first-look
-display(train.head())
-display(train.describe().T.round(2))
+pd.read_csv(ROOT / "results" / "tables" / "training_head.csv")
+```
+
+```{python}
+#| label: training-summary
+pd.read_csv(ROOT / "results" / "tables" / "training_summary.csv")
 ```
 
 *Table 2. The first five training rows (top) and summary statistics for the numeric columns (bottom).*
@@ -175,25 +101,7 @@ The training data has 623 passengers and 12 columns. Passenger class, sex, sibli
 
 Before comparing features, we check how balanced the target is. A model that predicts "did not survive" for everyone would already be right about 62% of the time on this data, so any model we build has to beat that baseline.
 
-```{python}
-#| label: plot-target
-#| fig-alt: "Bar chart of passenger counts: 384 did not survive and 239 survived."
-eda = train.copy()
-eda["Outcome"] = eda["Survived"].map({0: "Did not survive", 1: "Survived"})
-
-counts = eda["Outcome"].value_counts().reindex(["Did not survive", "Survived"])
-fig, ax = plt.subplots(figsize=(5.5, 3.6))
-bars = ax.bar(counts.index, counts.values, color=[DIED, SURV])
-for b, n in zip(bars, counts.values):
-    ax.text(b.get_x() + b.get_width() / 2, n + 6, f"{n} ({n / counts.sum():.1%})",
-            ha="center", va="bottom")
-ax.set_ylabel("Number of passengers")
-ax.set_xlabel("Outcome")
-ax.set_ylim(0, counts.max() * 1.15)
-plt.show()
-```
-
-*Figure 1. Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about 38% survivors.*
+![Figure 1. Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about 38% survivors.](../results/figures/figure_01_target_distribution.png)
 
 ## Missing data
 
@@ -201,93 +109,18 @@ We now measure how much of each column is missing in the training set. For compa
 
 ```{python}
 #| label: missing-table
-cols = list(test.columns)
-missing = pd.DataFrame({
-    "Training: missing (n)": train[cols].isna().sum(),
-    "Training: missing (%)": (train[cols].isna().mean() * 100).round(1),
-    "Test: missing (n)": test[cols].isna().sum(),
-    "Test: missing (%)": (test[cols].isna().mean() * 100).round(1),
-})
-missing = missing[(missing.iloc[:, [0, 2]] > 0).any(axis=1)].sort_values(
-    "Training: missing (%)", ascending=False
-)
-missing
+pd.read_csv(ROOT / "results" / "tables" / "missingness_summary.csv")
 ```
 
 *Table 3. Columns with missing values in the training data and in the test data.*
 
-```{python}
-#| label: plot-missing
-#| fig-alt: "Horizontal bar chart of percent missing: cabin about 77% in training and 78% in test, age about 20% in both, port of boarding 0.2% in training only, fare 0.2% in test only."
-plot_df = missing[["Training: missing (%)", "Test: missing (%)"]]
-plot_df.columns = ["Training data", "Test data"]
-ax = plot_df.iloc[::-1].plot.barh(figsize=(7.5, 3.6), color=[SURV, "#999999"], width=0.75)
-ax.set_xlabel("Passengers with a missing value (%)")
-ax.set_ylabel("Column")
-ax.set_xlim(0, 100)
-for c in ax.containers:
-    ax.bar_label(c, fmt="%.1f%%", padding=3, fontsize=9)
-ax.legend(title="Data")
-plt.show()
-```
-
-*Figure 2. Percentage of missing values per column. The two files have very similar gaps, so one cleaning recipe can serve both.*
+![Figure 2. Percentage of missing values per column. The two files have very similar gaps, so one cleaning recipe can serve both.](../results/figures/figure_02_missing_values.png)
 
 Cabin is missing for 77.4% of training passengers (482 of 623), age for 19.7% (123), and port of boarding for only 0.2% (1). The test file shows the same pattern for cabin (78.2%) and age (20.6%), and has one missing fare. No other column has gaps.
 
 Missing values are not always random, so we check whether being missing is itself related to survival.
 
-```{python}
-#| label: helpers
-overall = train["Survived"].mean()
-
-def rate_bar(ax, data, col, order=None, xlabel="", labels=None):
-    """Bar chart of the survival rate for each level of `col`, with group sizes."""
-    g = data.groupby(col, observed=True)["Survived"].agg(["mean", "size"])
-    if order is not None:
-        g = g.reindex(order)
-    names = labels if labels is not None else [str(i) for i in g.index]
-    bars = ax.bar(names, g["mean"] * 100, color=SURV)
-    for b, m, n in zip(bars, g["mean"], g["size"]):
-        ax.text(b.get_x() + b.get_width() / 2, m * 100 + 1.5, f"{m:.0%}\n(n={n})",
-                ha="center", va="bottom", fontsize=9)
-    ax.axhline(overall * 100, ls="--", color="grey", lw=1, label="Overall survival rate (38%)")
-    ax.set_ylim(0, 115)
-    ax.set_yticks(range(0, 101, 20))
-    ax.legend(loc="upper right", fontsize=8, frameon=False)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel("Survival rate (%)")
-
-flags = train.assign(AgeKnown=train["Age"].notna(), CabinKnown=train["Cabin"].notna())
-```
-
-::: {.panel-tabset}
-
-#### Age recorded? {.unnumbered}
-
-```{python}
-#| label: plot-missing-age
-#| fig-alt: "Bar chart: passengers with a missing age survived 28% of the time versus 41% with a recorded age."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, flags, "AgeKnown", order=[False, True], xlabel="Age recorded?", labels=["No", "Yes"])
-fig.tight_layout()
-plt.show()
-```
-
-#### Cabin recorded? {.unnumbered}
-
-```{python}
-#| label: plot-missing-cabin
-#| fig-alt: "Bar chart: passengers with no cabin recorded survived 29% of the time versus 70% with a cabin recorded."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, flags, "CabinKnown", order=[False, True], xlabel="Cabin recorded?", labels=["No", "Yes"])
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 3. Survival rate by whether age and cabin were recorded. Use the tabs to switch between the two. The dashed line is the overall survival rate, and numbers in brackets are group sizes.*
+![Figure 3. Survival rate by whether age and cabin were recorded. The dashed line is the overall survival rate, and numbers in brackets are group sizes.](../results/figures/figure_03_survival_by_missingness.png)
 
 Passengers with no recorded age survived approximately 28% of the time compared with 41% for those with a recorded age, and passengers with no recorded cabin survived approximately 29% compared with 70% for those with a cabin. These differences suggest that missingness may be associated with survival, so it is worth keeping simple "was it recorded?" flags next to the imputed values. Cabin in particular tells us more through whether it exists than through its content, so we do not try to fill it in.
 
@@ -295,306 +128,56 @@ Passengers with no recorded age survived approximately 28% of the time compared 
 
 ## Comparing each feature with survival
 
-We now look at each feature on its own against survival. Throughout, the dashed line in the bar charts marks the overall survival rate of 38%.
-
-```{python}
-#| label: engineer-for-eda
-def extract_title(names):
-    """Pull the title (Mr, Mrs, ...) out of a passenger name and group the rare ones."""
-    t = names.str.extract(r" ([A-Za-z]+)\.", expand=False)
-    t = t.replace({"Mlle": "Miss", "Ms": "Miss", "Mme": "Mrs"})
-    return t.where(t.isin(["Mr", "Mrs", "Miss", "Master"]), "Rare")
-
-def add_simple_features(df):
-    """Features that need no learned values, so they are safe to build on any dataset."""
-    out = df.copy()
-    out["Title"] = extract_title(out["Name"])
-    out["FamilySize"] = out["SibSp"] + out["Parch"] + 1
-    out["IsAlone"] = (out["FamilySize"] == 1).astype(int)
-    out["HasCabin"] = out["Cabin"].notna().astype(int)
-    out["AgeMissing"] = out["Age"].isna().astype(int)
-    return out
-
-eda = add_simple_features(eda)
-```
+We now look at each feature on its own against survival. The saved figures below were generated by the EDA script; the dashed lines in its bar charts mark the overall survival rate.
 
 ### Sex and passenger class
+![Figure 4. Survival rate by sex, passenger class, and both together.](../results/figures/figure_04_sex_and_class.png)
 
-::: {.panel-tabset}
+Sex is the strongest single signal in the data. In the training data 74.2% of women survived compared with 18.9% of men. Survival also falls steadily with passenger class, from 63.0% in first class to 47.3% in second and 24.2% in third. Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
 
-#### Sex {.unnumbered}
-
-```{python}
-#| label: plot-sex
-#| fig-alt: "Bar chart: 74% of women survived versus 19% of men."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "Sex", order=["female", "male"], xlabel="Sex", labels=["Female", "Male"])
-fig.tight_layout()
-plt.show()
-```
-
-#### Passenger class {.unnumbered}
-
-```{python}
-#| label: plot-class
-#| fig-alt: "Bar chart: survival falls from 63% in first class to 47% in second and 24% in third."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "Pclass", order=[1, 2, 3], xlabel="Passenger class",
-         labels=["First", "Second", "Third"])
-fig.tight_layout()
-plt.show()
-```
-
-#### Sex and class together {.unnumbered}
-
-```{python}
-#| label: plot-sex-class
-#| fig-alt: "Grouped bar chart: women in first and second class survived above 90%, women in third class 50%, while men survived 37%, 16% and 14% in first, second and third class."
-sc = eda.groupby(["Pclass", "Sex"])["Survived"].mean().unstack() * 100
-sc.index = ["First", "Second", "Third"]
-fig, ax = plt.subplots(figsize=(7, 4))
-sc[["female", "male"]].plot.bar(ax=ax, color=[SURV, DIED], rot=0, width=0.75)
-ax.set_ylim(0, 112)
-ax.set_xlabel("Passenger class")
-ax.set_ylabel("Survival rate (%)")
-ax.legend(["Female", "Male"], title="Sex", loc="upper right")
-for c in ax.containers:
-    ax.bar_label(c, fmt="%.0f%%", padding=2, fontsize=9)
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 4. Survival rate by sex, by passenger class and by both together. Use the tabs to switch between the three views.*
-
-Sex is the strongest single signal in the data. In the training data 74.2% of women survived compared with 18.9% of men (Figure 4, Sex tab). Survival also falls steadily with passenger class, from 63.0% in first class to 47.3% in second and 24.2% in third (Figure 4, Passenger class tab). Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
-
-The third tab, "Sex and class together", shows that the two effects combine. Almost all women in first class (96.8%) and second class (92.1%) survived, but only half of the women in third class (50.0%). Men in every class did poorly, from 36.9% in first class down to 13.5% in third. This is an interaction: the effect of class depends on sex. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
+The combined sex-and-class plot shows that the two effects interact. Almost all women in first class (96.8%) and second class (92.1%) survived, but only half of the women in third class (50.0%). Men in every class did poorly, from 36.9% in first class down to 13.5% in third. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
 
 **Include in the model?** Yes, both sex and passenger class.
 
 ### Age
 
-```{python}
-#| label: prep-age
-known_age = eda.dropna(subset=["Age"]).copy()
-known_age["AgeGroup"] = pd.cut(
-    known_age["Age"], [0, 12, 18, 35, 60, 100],
-    labels=["0-12", "13-18", "19-35", "36-60", "61+"],
-)
-```
+![Figure 5. Age distribution of survivors and non-survivors, and survival rate by age group. Only passengers with a recorded age are shown.](../results/figures/figure_05_age_analysis.png)
 
-::: {.panel-tabset}
-
-#### Age distribution {.unnumbered}
-
-```{python}
-#| label: plot-age-density
-#| fig-alt: "Overlapping density curves of age for survivors and non-survivors, with an extra peak of survivors under 10."
-fig, ax = plt.subplots(figsize=(7.5, 4))
-sns.kdeplot(data=known_age, x="Age", hue="Outcome", palette=PALETTE, fill=True,
-            common_norm=False, alpha=0.4, ax=ax, clip=(0, 85))
-ax.set_xlabel("Age (years)")
-ax.set_ylabel("Density")
-fig.tight_layout()
-plt.show()
-```
-
-#### Survival by age group {.unnumbered}
-
-```{python}
-#| label: plot-age-group
-#| fig-alt: "Bar chart: survival is 61% for ages 0 to 12, 42% for ages 13 to 18, 37% for ages 19 to 35, 44% for ages 36 to 60, and 15% for ages 61 and over."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, known_age, "AgeGroup", xlabel="Age group (years)")
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 5. Age distribution of survivors and non-survivors, and survival rate by age group. Use the tabs to switch views. Only passengers with a recorded age are shown.*
-
-The age distributions of survivors and non-survivors overlap heavily, but survivors have a clear extra bump of very young children (Figure 5, Age distribution tab). By group, 61% of children aged 12 or under survived, compared with 37% of passengers aged 19 to 35 and only 15% of those aged 61 or over (Figure 5, Survival by age group tab). Survival rates between ages 19 and 60 ranged from 37% to 44%, so the age effect is most pronounced in the youngest and oldest groups, which are small (46 and 13 passengers). A pattern like this shows up only weakly in a single correlation number.
+The age distributions of survivors and non-survivors overlap heavily, but survivors have a clear extra bump of very young children. By group, 61% of children aged 12 or under survived, compared with 37% of passengers aged 19 to 35 and only 15% of those aged 61 or over. Survival rates between ages 19 and 60 ranged from 37% to 44%, so the age effect is most pronounced in the youngest and oldest groups, which are small (46 and 13 passengers). A pattern like this shows up only weakly in a single correlation number.
 
 **Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in Figure 5 is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the 19.7% of passengers with no age.
 
 ### Fare
 
-```{python}
-#| label: prep-fare
-eda["FareLog"] = np.log1p(eda["Fare"])
-eda["Class"] = eda["Pclass"].map({1: "First", 2: "Second", 3: "Third"})
-```
+![Figure 6. Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class.](../results/figures/figure_06_fare_analysis.png)
 
-::: {.panel-tabset}
-
-#### Fare distribution {.unnumbered}
-
-```{python}
-#| label: plot-fare-hist
-#| fig-alt: "Histograms of log fare for survivors and non-survivors, with survivors shifted toward higher fares."
-fig, ax = plt.subplots(figsize=(7.5, 4))
-sns.histplot(data=eda, x="FareLog", hue="Outcome", palette=PALETTE, bins=30,
-             element="step", stat="density", common_norm=False, alpha=0.35, ax=ax)
-ax.set_xlabel("Fare (log scale, log of 1 + pounds)")
-ax.set_ylabel("Density")
-fig.tight_layout()
-plt.show()
-```
-
-#### Fare within each class {.unnumbered}
-
-```{python}
-#| label: plot-fare-box
-#| fig-alt: "Box plots of log fare for each passenger class split by outcome; survivors paid slightly more in first and second class."
-fig, ax = plt.subplots(figsize=(7.5, 4))
-sns.boxplot(data=eda, x="Class", y="FareLog", hue="Outcome", palette=PALETTE,
-            order=["First", "Second", "Third"], hue_order=["Did not survive", "Survived"],
-            fliersize=2, ax=ax)
-ax.set_xlabel("Passenger class")
-ax.set_ylabel("Fare (log scale, log of 1 + pounds)")
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 6. Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class. Use the tabs to switch views.*
-
-Fares are extremely right-skewed (skewness of about 5.0), with a maximum of 512.33 pounds and 9 passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value. Survivors paid more: the median fare was 26.0 pounds for survivors and 9.2 pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class (Figure 6, Fare within each class tab).
+Fares are extremely right-skewed (skewness of about 5.0), with a maximum of 512.33 pounds and 9 passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value. Survivors paid more: the median fare was 26.0 pounds for survivors and 9.2 pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class.
 
 **Include in the model?**  We retain fare in its log form as a candidate feature. It overlaps with passenger class, which we take into account in the feature selection below. However, fare was not among the five predictors selected from the development set.
 
 ### Family on board
 
-```{python}
-#| label: prep-family
-eda["FamilyGroup"] = np.where(eda["FamilySize"] >= 5, "5+", eda["FamilySize"].astype(str))
-```
+![Figure 7. Survival rate by family size and by whether the passenger travelled alone.](../results/figures/figure_07_family_analysis.png)
 
-::: {.panel-tabset}
-
-#### Family size {.unnumbered}
-
-```{python}
-#| label: plot-family-size
-#| fig-alt: "Bar chart of survival by family size: 31% alone, 56% for sizes 2 and 3, 71% for size 4, and 21% for 5 or more."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "FamilyGroup", order=["1", "2", "3", "4", "5+"],
-         xlabel="Family size (passenger plus relatives on board)")
-fig.tight_layout()
-plt.show()
-```
-
-#### Travelling alone {.unnumbered}
-
-```{python}
-#| label: plot-alone
-#| fig-alt: "Bar chart: 31% of passengers travelling alone survived versus 51% of those with family."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "IsAlone", order=[1, 0], xlabel="Travelling alone?", labels=["Alone", "With family"])
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 7. Survival rate by family size and by whether the passenger travelled alone. Use the tabs to switch views.*
-
-We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). Survival is not a straight-line function of family size. People travelling alone survived approximately 31% of the time, small families of two to four did best (56%, 56%, and 71%), and large families of five or more did worst, with only 21% surviving (Figure 7, Family size tab). Collapsing this into "alone versus with family" keeps the main contrast, 31% versus 51% (Figure 7, Travelling alone tab), in a single clean feature.
+We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). Survival is not a straight-line function of family size. People travelling alone survived approximately 31% of the time, small families of two to four did best (56%, 56%, and 71%), and large families of five or more did worst, with only 21% surviving. Collapsing this into "alone versus with family" keeps the main contrast, 31% versus 51%, in a single clean feature.
 
 **Include in the model?** We retain the travelling-alone indicator and the number of parents and children aboard, which were selected among the five predictors from the development set. The number of siblings and spouses was not selected, while family size remains an optional predictor.
 
 ### Port of boarding
 
-```{python}
-#| label: prep-port
-port_names = {"C": "Cherbourg", "Q": "Queenstown", "S": "Southampton"}
-```
+![Figure 8. Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. One passenger with no recorded port is left out.](../results/figures/figure_08_port_analysis.png)
 
-::: {.panel-tabset}
-
-#### Survival by port {.unnumbered}
-
-```{python}
-#| label: plot-port-survival
-#| fig-alt: "Bar chart: survival by port was Cherbourg 52%, Queenstown 35% and Southampton 35%."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "Embarked", order=["C", "Q", "S"], xlabel="Port of boarding",
-         labels=list(port_names.values()))
-fig.tight_layout()
-plt.show()
-```
-
-#### Class mix by port {.unnumbered}
-
-```{python}
-#| label: plot-port-class
-#| fig-alt: "Stacked bars of the class mix at each port: about half of Cherbourg passengers were in first class versus about one fifth at Southampton."
-mix = pd.crosstab(eda["Embarked"], eda["Pclass"], normalize="index").loc[["C", "Q", "S"]] * 100
-mix.index = list(port_names.values())
-mix.columns = ["First class", "Second class", "Third class"]
-fig, ax = plt.subplots(figsize=(7, 4.3))
-mix.plot.bar(stacked=True, ax=ax, rot=0, color=["#0072B2", "#56B4E9", "#D55E00"])
-ax.set_xlabel("Port of boarding")
-ax.set_ylabel("Share of passengers (%)")
-ax.legend(title="Class", loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 8. Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. Use the tabs to switch views. One passenger with no recorded port is left out.*
-
-Passengers who boarded at Cherbourg survived more often (approximately 52%) than those from Queenstown (35%) or Southampton (35%). The "Class mix by port" tab offers a likely reason: a substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
+Passengers who boarded at Cherbourg survived more often (approximately 52%) than those from Queenstown (35%) or Southampton (35%). A substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
 
 **Include in the model?**  Although boarding at Cherbourg partly overlaps with passenger class, it was selected among the five predictors from the development set.
 
 ### Title and cabin
 
-::: {.panel-tabset}
-
-#### Title {.unnumbered}
-
-```{python}
-#| label: plot-title
-#| fig-alt: "Bar chart of survival by title: Master 60%, Miss 71%, Mr 16%, Mrs 79%, Rare 41%."
-fig, ax = plt.subplots(figsize=(7, 4))
-rate_bar(ax, eda, "Title", order=["Master", "Miss", "Mr", "Mrs", "Rare"], xlabel="Title in the passenger's name")
-fig.tight_layout()
-plt.show()
-```
-
-#### Cabin recorded, by class {.unnumbered}
-
-```{python}
-#| label: plot-cabin-class
-#| fig-alt: "Grouped bars of survival by passenger class split by whether a cabin was recorded; a recorded cabin goes with higher survival in every class."
-cab = eda.groupby(["Pclass", "HasCabin"])["Survived"].mean().unstack() * 100
-cab.index = ["First", "Second", "Third"]
-cab.columns = ["No cabin recorded", "Cabin recorded"]
-fig, ax = plt.subplots(figsize=(7, 4))
-cab.plot.bar(ax=ax, color=[DIED, SURV], rot=0, width=0.75)
-ax.set_ylim(0, 112)
-ax.set_xlabel("Passenger class")
-ax.set_ylabel("Survival rate (%)")
-ax.legend(loc="upper left")
-for c in ax.containers:
-    ax.bar_label(c, fmt="%.0f%%", padding=2, fontsize=9)
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 9. Survival rate by title, and by passenger class and whether a cabin was recorded. Use the tabs to switch views.*
+![Figure 9. Survival rate by title, and by passenger class and whether a cabin was recorded.](../results/figures/figure_09_title_and_cabin.png)
 
 Titles pack sex, age and marital status into one feature: "Master" (young boys) survived 60% of the time, while men titled "Mr" survived only 16%, and "Miss" and "Mrs" survived 71% and 79%. This is mostly the sex effect again, with the useful extra detail that boys fared far better than men.
 
-Having a cabin recorded is associated with higher survival rates in every passenger class (Figure 9, Cabin tab). However, these subgroup comparisons should be interpreted cautiously because some groups may contain relatively few passengers. A possible explanation is that cabin numbers were more likely to be recorded for people who survived to be interviewed, but these data cannot test that. Because most cabin information is missing and a recorded cabin is closely tied to first class, we treat it with care.
+Having a cabin recorded is associated with higher survival rates in every passenger class. However, these subgroup comparisons should be interpreted cautiously because some groups may contain relatively few passengers. A possible explanation is that cabin numbers were more likely to be recorded for people who survived to be interviewed, but these data cannot test that. Because most cabin information is missing and a recorded cabin is closely tied to first class, we treat it with care.
 
 **Include in the model?** Title overlaps almost completely with sex, so we keep it in the processed data for later experiments but do not select it. The cabin-recorded flag is kept only if it adds something beyond passenger class, which we test in the correlation analysis.
 
@@ -604,70 +187,35 @@ The passenger identifier is only a row number and cannot help predict survival. 
 
 ## Transforming the data for modelling
 
-We now turn the cleaned columns into a form a model can use. The steps are: fill in missing values using statistics learned from the training data, create the extra features described above, take the logarithm of the fare, and convert categories to 0/1 columns. For the final model and held-out evaluation, the imputation values are learned from the full development training set. During cross-validation, these values are learned separately within each training fold and then applied to its validation fold. We deliberately do not scale the numeric columns here. Scaling is performed inside the modelling pipeline, so its means and standard deviations are also learned separately within each training fold.
+The cleaning and validation script prepares the model-ready datasets and saves its imputation summaries. The tables below show those saved outputs. During cross-validation, imputation values are learned separately within each training fold and then applied to its validation fold. We deliberately do not scale the numeric columns here. Scaling is performed inside the modelling pipeline, so its means and standard deviations are also learned separately within each training fold.
 
 ```{python}
 #| label: learn-imputation
-def learn_fill_values(df):
-    """Learn missing-value replacements using only the supplied training data."""
-    train_feat = add_simple_features(df)
-
-    return {
-        "age_by_title": train_feat.groupby("Title")["Age"].median(),
-        "age_overall": train_feat["Age"].median(),
-        "embarked_mode": train_feat["Embarked"].mode()[0],
-        "fare_by_class": train_feat.groupby("Pclass")["Fare"].median(),
-        "fare_overall": train_feat["Fare"].median(),
-    }
-
-
-# Learn values from the full development set for the final model and held-out evaluation.
-fill_values = learn_fill_values(train)
-
-display(fill_values["age_by_title"].rename("Median age (years)").to_frame())
-display(fill_values["fare_by_class"].rename("Median fare (pounds)").to_frame())
-print("Most common port in the training set:", fill_values["embarked_mode"])
+pd.read_csv(ROOT / "results" / "tables" / "imputation_age_by_title.csv")
 ```
 
-*Table 4. Values learned from the training set to fill in missing ages (by title, top), missing fares (by passenger class, middle) and missing ports of boarding (bottom).*
+```{python}
+#| label: imputation-fare
+pd.read_csv(ROOT / "results" / "tables" / "imputation_fare_by_class.csv")
+```
 
 ```{python}
-#| label: preprocess
-TITLES = ["Master", "Miss", "Mr", "Mrs", "Rare"]
+#| label: imputation-embarked
+pd.read_csv(ROOT / "results" / "tables" / "imputation_embarked_mode.csv")
+```
 
-def preprocess(df, fv):
-    """Impute, engineer and encode features using fill values learned from the training set."""
-    out = add_simple_features(df)
-    out["Age"] = out["Age"].fillna(out["Title"].map(fv["age_by_title"])).fillna(fv["age_overall"])
-    out["Embarked"] = out["Embarked"].fillna(fv["embarked_mode"])
-    out["Fare"] = out["Fare"].fillna(out["Pclass"].map(fv["fare_by_class"])).fillna(fv["fare_overall"])
-    out["FareLog"] = np.log1p(out["Fare"])
-    out["Sex_female"] = (out["Sex"] == "female").astype(int)
-    for port in ["C", "Q", "S"]:
-        out[f"Embarked_{port}"] = (out["Embarked"] == port).astype(int)
-    for t in TITLES:
-        out[f"Title_{t}"] = (out["Title"] == t).astype(int)
-    return out
+*Table 4. Values learned from the training set to fill in missing ages (by title), fares (by passenger class), and ports of boarding.*
 
-FEATURES = [
-    "Pclass", "Sex_female", "Age", "SibSp", "Parch", "Fare", "FareLog", "FamilySize",
-    "IsAlone", "HasCabin", "AgeMissing", "Embarked_C", "Embarked_Q", "Embarked_S",
-] + [f"Title_{t}" for t in TITLES]
+The processed-data type summary is also saved by the EDA script:
 
-train_p = preprocess(train, fill_values)
-holdout_p = preprocess(holdout, fill_values)
-test_p = preprocess(test, fill_values)
-
-# Every modelling column must now be complete in all three datasets.
-for name, d in [("training", train_p), ("held-out", holdout_p), ("test", test_p)]:
-    assert d[FEATURES].isna().sum().sum() == 0, f"missing values left in {name} data"
-print("No missing values remain in any modelling column.")
-train_p[FEATURES].dtypes.value_counts().rename("Number of columns").to_frame()
+```{python}
+#| label: processed-feature-types
+pd.read_csv(ROOT / "results" / "tables" / "processed_feature_types.csv")
 ```
 
 *Table 5. Data types of the modelling columns after the transformations. All 19 columns are numeric.*
 
-All 19 candidate modelling columns are now numeric and complete in the training, held-out test, and original Kaggle test datasets.
+All 19 candidate modelling columns are saved in the processed datasets, with missing values handled by the cleaning script.
 
 ## Which features relate most strongly to survival?
 
@@ -677,35 +225,7 @@ The correlation matrix and feature rankings below describe relationships in the 
 
 ### Correlation matrix
 
-```{python}
-#| label: plot-heatmap
-#| column: page
-#| fig-alt: "Lower-triangle heatmap of correlations between survival and 18 features. Survival is most positively correlated with being female and with the titles Miss and Mrs, and most negatively with the title Mr and with passenger class. Strong correlations between features include female and the title Mr, boarding at Cherbourg and at Southampton, and passenger class and cabin recorded."
-LABELS = {
-    "Survived": "Survived", "Pclass": "Passenger class", "Sex_female": "Female", "Age": "Age",
-    "SibSp": "Siblings/spouses", "Parch": "Parents/children", "FareLog": "Fare (log)",
-    "FamilySize": "Family size", "IsAlone": "Travelling alone", "HasCabin": "Cabin recorded",
-    "AgeMissing": "Age missing", "Embarked_C": "Boarded Cherbourg", "Embarked_Q": "Boarded Queenstown",
-    "Embarked_S": "Boarded Southampton", "Title_Master": "Title: Master", "Title_Miss": "Title: Miss",
-    "Title_Mr": "Title: Mr", "Title_Mrs": "Title: Mrs", "Title_Rare": "Title: Rare",
-}
-heat_cols = list(LABELS)
-corr = train_p[["Survived"] + FEATURES].corr()
-heat = corr.loc[heat_cols, heat_cols]
-mask = np.triu(np.ones_like(heat, dtype=bool), k=1)
-
-fig, ax = plt.subplots(figsize=(10.5, 8.3))
-sns.heatmap(heat, mask=mask, annot=True, fmt=".2f", annot_kws={"size": 7.5},
-            cmap="RdBu_r", center=0, vmin=-1, vmax=1, linewidths=0.4, linecolor="white",
-            xticklabels=[LABELS[c] for c in heat_cols], yticklabels=[LABELS[c] for c in heat_cols],
-            cbar_kws={"label": "Pearson correlation", "shrink": 0.8}, ax=ax)
-plt.xticks(rotation=45, ha="right")
-plt.yticks(rotation=0)
-fig.tight_layout()
-plt.show()
-```
-
-*Figure 10. Correlation matrix of survival and the candidate features in the training set. Red means a positive correlation and blue a negative one. Fare is shown on the log scale.*
+![Figure 10. Correlation matrix of survival and the candidate features in the training set. Red means a positive correlation and blue a negative one. Fare is shown on the log scale.](../results/figures/figure_10_correlation_heatmap.png)
 
 The first column of the heatmap shows how each feature relates to survival, and the rest shows how the features relate to each other. Three things stand out.
 
@@ -716,82 +236,21 @@ First, the strongest links with survival are being female (0.54), having the tit
 Correlation only picks up straight-line relationships, so we also compute the mutual information between each feature and survival, which can detect any kind of dependence. It acts as a second opinion, particularly for age, where the effect is not linear.
 
 ```{python}
-#| label: rank-features
-corr_target = corr["Survived"].drop("Survived")
-
-# Pick the top features by absolute correlation, skipping any that are nearly duplicates
-# (|r| >= 0.70) of one we already picked. We rank one representative per idea:
-# the title columns (which mostly repeat sex) and raw fare (replaced by log fare) are left out.
-CANDIDATES = ["Sex_female", "Pclass", "HasCabin", "FareLog", "IsAlone", "Embarked_C",
-              "Age", "Parch", "FamilySize", "SibSp", "AgeMissing"]
-K, REDUNDANT_AT = 5, 0.70
-selected, rows = [], []
-for f in corr_target[CANDIDATES].abs().sort_values(ascending=False).index:
-    clash = [(s, corr.loc[f, s]) for s in selected if abs(corr.loc[f, s]) >= REDUNDANT_AT]
-    if len(selected) >= K:
-        decision, reason = "Not selected", "top five already chosen"
-    elif clash:
-        decision, reason = "Not selected", f"near-duplicate of {LABELS[clash[0][0]].lower()} (r = {clash[0][1]:.2f})"
-    else:
-        selected.append(f)
-        decision, reason = "Selected", "high correlation, not redundant"
-    rows.append([LABELS[f], round(corr_target[f], 3), decision, reason])
-selection = pd.DataFrame(rows, columns=["Feature", "Correlation with survival", "Decision", "Reason"])
-
-mi = pd.Series(
-    mutual_info_classif(train_p[FEATURES], train_p["Survived"], random_state=SEED,
-                        discrete_features=[f not in ("Age", "Fare", "FareLog") for f in FEATURES]),
-    index=FEATURES,
-).sort_values(ascending=False)
-order = corr_target.abs().sort_values().index
-mi_order = mi.sort_values()
+#| label: mutual-information-ranking
+pd.read_csv(ROOT / "results" / "tables" / "mutual_information_ranking.csv")
 ```
 
-::: {.panel-tabset}
+*Table 6. Mutual-information ranking of the candidate features saved by the EDA script.*
 
-#### Correlation with survival {.unnumbered}
 
-```{python}
-#| label: plot-rank-corr
-#| fig-alt: "Horizontal bars of the correlation of each feature with survival, led by the title Mr at minus 0.55 and female at 0.54, with the five selected features highlighted."
-fig, ax = plt.subplots(figsize=(7.5, 6.5))
-colors = [SURV if f in selected else "#B0B0B0" for f in order]
-ax.barh([LABELS.get(f, "Fare (raw)") for f in order], corr_target[order], color=colors)
-ax.axvline(0, color="black", lw=0.8)
-ax.set_xlabel("Pearson correlation with survival")
-ax.set_ylabel("Feature")
-ax.legend(handles=[Patch(color=SURV, label="Selected for modelling"),
-                   Patch(color="#B0B0B0", label="Not selected")], loc="lower right")
-fig.tight_layout()
-plt.show()
-```
-
-#### Mutual information {.unnumbered}
-
-```{python}
-#| label: plot-rank-mi
-#| fig-alt: "Horizontal bars of the mutual information of each feature with survival, led by the title Mr and female, with age ranking low."
-fig, ax = plt.subplots(figsize=(7.5, 6.5))
-ax.barh([LABELS.get(f, "Fare (raw)") for f in mi_order.index], mi_order.values,
-        color=[SURV if f in selected else "#B0B0B0" for f in mi_order.index])
-ax.set_xlabel("Mutual information with survival (nats)")
-ax.set_ylabel("Feature")
-ax.legend(handles=[Patch(color=SURV, label="Selected for modelling"),
-                   Patch(color="#B0B0B0", label="Not selected")], loc="lower right")
-fig.tight_layout()
-plt.show()
-```
-
-:::
-
-*Figure 11. Features ranked by their correlation with survival (sorted by absolute size, with the sign shown by the direction of the bar) and by mutual information with survival. Use the tabs to switch views. Selected features are highlighted.*
+![Figure 11. Features ranked by correlation and mutual information with survival. Selected features are highlighted.](../results/figures/figure_11_feature_ranking.png)
 
 ```{python}
 #| label: selection-table
-selection
+pd.read_csv(ROOT / "results" / "tables" / "feature_selection.csv")
 ```
 
-*Table 6. Selection of the five features most strongly correlated with survival, skipping near-duplicates of features already chosen.*
+*Table 7. Selection of the five features most strongly correlated with survival, skipping near-duplicates of features already chosen.*
 
 The five features we select are sex, passenger class, travelling alone, boarding at Cherbourg, and the number of parents and children aboard. They come from walking down the correlation ranking and skipping any feature that nearly repeats one already chosen. The "cabin recorded" flag is correlated with survival (0.35) but is skipped because it is strongly associated with passenger class (-0.74), and most cabin values are missing. The title columns are left out of the ranking because they mostly restate sex (-0.88 with the title "Mr"), even though their raw correlations are as high as the top feature. The raw fare is replaced by the log fare, which remains a candidate but was not among the five selected features.
 
@@ -816,26 +275,25 @@ The mutual information ranking agrees that sex, title and fare are the most info
 | Family size | Optional | No linear link, but a non-linear pattern; the alone flag is the simpler version. |
 | Passenger ID, name, ticket | Drop | Identifiers, or only useful through the title. |
 
-*Table 7. Summary of our decision for each feature.*
+*Summary of our decision for each feature.*
 
 In short, a passenger's chance of survival depended most on being a woman, travelling in a higher class and having paid a higher fare, with smaller contributions from travelling with family and from the port of boarding. About a fifth of the ages and most of the cabins were missing, and the missing values were themselves linked to survival. These findings describe associations in this one historical dataset; they do not show that any single factor caused a passenger to survive.
 
 Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in Figure 4, and a feature that is weak on its own may still help a model. Second, our development set contains only 623 passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
 
-## Saving the processed data
-
-We save the processed training and test data to the processed data folder, both using the fill values learned from the training data. The files keep all 19 candidate features, so the modelling stage can choose among them, together with the passenger identifier and, for the training file, the survival outcome. Our five selected features are stored in a short text file so that teammates can load the same list. The held-out test set of 268 passengers is processed using the same imputation values learned from the development set and is kept separate for final model evaluation.
-
 ```{python}
-#| label: save-processed
-KEEP = ["PassengerId"] + FEATURES
-train_p[KEEP + ["Survived"]].to_csv(PROC_DIR / "train_processed.csv", index=False)
-test_p[KEEP].to_csv(PROC_DIR / "test_processed.csv", index=False)
-(PROC_DIR / "selected_features.txt").write_text("\n".join(selected) + "\n")
+#| label: model-inputs
+import sys
 
-print("Selected features:", selected)
-print(f"train_processed.csv: {len(train_p)} rows x {len(KEEP) + 1} columns")
-print(f"test_processed.csv: {len(test_p)} rows x {len(KEEP)} columns")
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.clean_validate_split import learn_fill_values, preprocess
+
+train = pd.read_csv(PROC_DIR / "train_split.csv")
+holdout_p = pd.read_csv(PROC_DIR / "holdout_processed.csv")
+CANDIDATES = ["Sex_female", "Pclass", "HasCabin", "FareLog", "IsAlone", "Embarked_C",
+              "Age", "Parch", "FamilySize", "SibSp", "AgeMissing"]
+K, REDUNDANT_AT = 5, 0.70
 ```
 
 # Predictive modelling with logistic regression
