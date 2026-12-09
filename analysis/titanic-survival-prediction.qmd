@@ -16,25 +16,9 @@ format:
           .panel-tabset .nav-link { font-size: 0.95rem; }
           </style>
 ---
-
-# Summary
-
-This report investigates how accurately passenger survival on the RMS *Titanic* can be predicted from pre-departure demographic and ticket records, and whether domain-informed optional predictors and interactions improve upon a core set of correlation-selected features. Using the publicly available Kaggle Titanic dataset (891 labelled passengers partitioned via a 70/30 stratified split into 623 development observations and 268 held-out test observations, plus 418 unlabelled test records), we perform exploratory data analysis, fold-isolated missing-value imputation and correlation-based feature selection, and evaluate regularized logistic regression pipelines. On the development set, five-fold stratified cross-validation accuracy rises from 61.6% for a majority-class baseline to 77.8% for a five-feature logistic regression model and 82.3% for the extended model. On the independent held-out test set, the extended logistic regression model achieves 84.7% accuracy and an F1 score of 0.790. These results reflect statistical associations within a single historical disaster where age and cabin records were not missing completely at random, and they should not be interpreted as causal effects.
-
-# Introduction
-
-The sinking of the RMS *Titanic* on April 15, 1912 remains one of the best-documented maritime disasters in modern history. Historical and sociological studies have shown that survival was strongly shaped by evacuation norms ("women and children first") and differences in social class [@hall1986; @elinder2012].
-
-In this project, we ask a predictive research question: **how accurately can a passenger's survival on the Titanic be predicted from demographic and ticket information available prior to departure, and does adding domain-informed optional features and interactions improve upon our core correlation-selected predictors?** Using the Kaggle Titanic dataset [@cukierski2012], we first conduct an exploratory data analysis on the development set and save the cleaned datasets to the processed data folder. We then build and evaluate a regularized logistic regression classification model using five-fold stratified cross-validation and an independent held-out test set.
-
-# Exploratory data analysis
-
-This section explores the Titanic passenger data before any model is built. We check the structure of the data and how much of it is missing, compare every passenger characteristic with the outcome we want to predict (whether the passenger survived, coded 1, or died, coded 0), and clean and transform the data so that it is ready for modelling. We finish by ranking the features by how strongly they relate to survival and choosing the five that we will carry into the initial model.
-
-We use Python with pandas [@mckinney2010], scikit-learn [@pedregosa2011], matplotlib [@hunter2007] and seaborn [@waskom2021]. The passenger records come from the Kaggle "Titanic: Machine Learning from Disaster" competition [@cukierski2012]. Each row is one passenger. Kaggle supplies two files: a training file of 891 passengers whose survival outcome is known, and a test file of 418 passengers whose outcome is hidden.
-
 ```{python}
 #| label: setup
+#| include: false
 from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -51,11 +35,187 @@ def find_root(start=Path.cwd()):
             return p
     return start
 ROOT = find_root()
+TABLES = ROOT / "results" / "tables"
+
+cv_metrics = pd.read_csv(
+    TABLES / "cross_validation_metrics.csv"
+).set_index("Model")
+
+heldout_metrics = pd.read_csv(
+    TABLES / "heldout_metrics.csv"
+).set_index("Metric")["Value"]
+
+baseline = cv_metrics.loc["Baseline (most frequent outcome)"]
+selected_model = cv_metrics.loc[
+    "Logistic regression (5 selected features)"
+]
+extended_model = cv_metrics.loc[
+    "Logistic regression (5 selected + optional & sex-by-class interaction)"
+]
+baseline_accuracy_text = f"{baseline['CV Accuracy mean']:.1%}"
+selected_accuracy_text = f"{selected_model['CV Accuracy mean']:.1%}"
+extended_accuracy_text = f"{extended_model['CV Accuracy mean']:.1%}"
+heldout_accuracy_text = f"{heldout_metrics['Accuracy']:.1%}"
+heldout_f1_text = f"{heldout_metrics['F1-score']:.3f}"
+
+selected_f1_text = f"{selected_model['CV F1-score mean']:.3f}"
+selected_auc_text = f"{selected_model['CV ROC-AUC mean']:.3f}"
+extended_f1_text = f"{extended_model['CV F1-score mean']:.3f}"
+extended_auc_text = f"{extended_model['CV ROC-AUC mean']:.3f}"
+
+accuracy_gain = 100 * (
+    extended_model["CV Accuracy mean"] - selected_model["CV Accuracy mean"]
+)
+accuracy_gain_text = f"{accuracy_gain:.1f}"
+
+oof_matrix = pd.read_csv(
+    TABLES / "out_of_fold_confusion_matrix.csv", index_col=0
+)
+heldout_matrix = pd.read_csv(
+    TABLES / "heldout_confusion_matrix.csv", index_col=0
+)
+
+oof_tn, oof_fp, oof_fn, oof_tp = map(
+    int, oof_matrix.to_numpy().ravel()
+)
+heldout_tn, heldout_fp, heldout_fn, heldout_tp = map(
+    int, heldout_matrix.to_numpy().ravel()
+)
+
+n_development = oof_tn + oof_fp + oof_fn + oof_tp
+n_heldout = heldout_tn + heldout_fp + heldout_fn + heldout_tp
+n_labelled = n_development + n_heldout
+
+oof_recall_text = f"{oof_tp / (oof_tp + oof_fn):.1%}"
+oof_specificity_text = f"{oof_tn / (oof_tn + oof_fp):.1%}"
+
+n_unlabelled = len(
+    pd.read_csv(ROOT / "data" / "processed" / "test_processed.csv")
+)
+
+missingness = pd.read_csv(
+    TABLES / "missingness_summary.csv", index_col=0
+)
+
+train_missing_count = missingness["Training: missing (n)"].astype(int).map(str)
+test_missing_count = missingness["Test: missing (n)"].astype(int).map(str)
+
+train_missing_text = missingness["Training: missing (%)"].map(
+    "{:.1f}%".format
+)
+test_missing_text = missingness["Test: missing (%)"].map(
+    "{:.1f}%".format
+)
+train_missing_rounded_text = missingness["Training: missing (%)"].map(
+    "{:.0f}%".format
+)
+
+eda_train = pd.read_csv(
+    ROOT / "data" / "processed" / "train_split.csv"
+)
+
+def survival_text(group, decimals=0):
+    rates = eda_train.groupby(group, observed=True)["Survived"].mean()
+    return rates.map(lambda value: f"{value:.{decimals}%}")
+
+age_recorded_survival_text = survival_text(eda_train["Age"].notna())
+cabin_recorded_survival_text = survival_text(eda_train["Cabin"].notna())
+
+sex_survival_text = survival_text("Sex", 1)
+class_survival_text = survival_text("Pclass", 1)
+sex_class_survival_text = survival_text(["Sex", "Pclass"], 1)
+
+age_group = pd.cut(
+    eda_train["Age"],
+    [0, 12, 18, 35, 60, 100],
+    labels=["0-12", "13-18", "19-35", "36-60", "61+"],
+)
+
+age_survival = eda_train.groupby(
+    age_group, observed=True
+)["Survived"].mean()
+age_survival_text = age_survival.map("{:.0%}".format)
+age_counts = age_group.value_counts().map(str)
+
+adult_survival = age_survival.loc[["19-35", "36-60"]]
+adult_min_survival_text = f"{adult_survival.min():.0%}"
+adult_max_survival_text = f"{adult_survival.max():.0%}"
+
+fare_skew_text = f"{eda_train['Fare'].skew():.1f}"
+max_fare_text = f"{eda_train['Fare'].max():.2f}"
+n_zero_fares = int(eda_train["Fare"].eq(0).sum())
+
+median_fare_text = (
+    eda_train.groupby("Survived")["Fare"]
+    .median()
+    .map("{:.1f}".format)
+)
+
+family_size = eda_train["SibSp"] + eda_train["Parch"] + 1
+family_group = family_size.astype(str).where(family_size < 5, "5+")
+
+family_survival_text = survival_text(family_group)
+alone_survival_text = survival_text(family_size.eq(1))
+port_survival_text = survival_text("Embarked")
+
+passenger_title = eda_train["Name"].str.extract(
+    r" ([A-Za-z]+)\.", expand=False
+)
+passenger_title = passenger_title.replace(
+    {"Mlle": "Miss", "Ms": "Miss", "Mme": "Mrs"}
+)
+passenger_title = passenger_title.where(
+    passenger_title.isin(["Mr", "Mrs", "Miss", "Master"]), "Rare"
+)
+
+title_survival_text = survival_text(passenger_title)
+
+feature_types = pd.read_csv(
+    TABLES / "processed_feature_types.csv", index_col=0
+)
+n_model_features = len(feature_types)
+
+eda_processed = pd.read_csv(
+    ROOT / "data" / "processed" / "train_processed.csv"
+)
+correlations = eda_processed[
+    ["Survived", *feature_types.index]
+].corr()
+
+def corr_text(first, second):
+    return f"{correlations.loc[first, second]:.2f}"
+
+mi_text = (
+    pd.read_csv(
+        TABLES / "mutual_information_ranking.csv", index_col=0
+    )["Mutual information"]
+    .map("{:.2f}".format)
+)
+
+n_raw_columns = eda_train.shape[1]
+survival_share_text = f"{eda_train['Survived'].mean():.0%}"
+non_survival_share_text = f"{1 - eda_train['Survived'].mean():.0%}"
 ```
+
+# Summary
+
+This report investigates how accurately passenger survival on the RMS *Titanic* can be predicted from pre-departure demographic and ticket records, and whether domain-informed optional predictors and interactions improve upon a core set of correlation-selected features. Using the publicly available Kaggle Titanic dataset (`{python} n_labelled` labelled passengers partitioned via a 70/30 stratified split into `{python} n_development` development observations and `{python} n_heldout` held-out test observations, plus `{python} n_unlabelled` unlabelled test records), we perform exploratory data analysis, fold-isolated missing-value imputation and correlation-based feature selection, and evaluate regularized logistic regression pipelines. On the development set, five-fold stratified cross-validation accuracy rises from `{python} baseline_accuracy_text` for a majority-class baseline to `{python} selected_accuracy_text` for a five-feature logistic regression model and `{python} extended_accuracy_text` for the extended model. On the independent held-out test set, the extended logistic regression model achieves `{python} heldout_accuracy_text` accuracy and an F1 score of `{python} heldout_f1_text`. These results reflect statistical associations within a single historical disaster where age and cabin records were not missing completely at random, and they should not be interpreted as causal effects.
+
+# Introduction
+
+The sinking of the RMS *Titanic* on April 15, 1912 remains one of the best-documented maritime disasters in modern history. Historical and sociological studies have shown that survival was strongly shaped by evacuation norms ("women and children first") and differences in social class [@hall1986; @elinder2012].
+
+In this project, we ask a predictive research question: **how accurately can a passenger's survival on the Titanic be predicted from demographic and ticket information available prior to departure, and does adding domain-informed optional features and interactions improve upon our core correlation-selected predictors?** Using the Kaggle Titanic dataset [@cukierski2012], we first conduct an exploratory data analysis on the development set and save the cleaned datasets to the processed data folder. We then build and evaluate a regularized logistic regression classification model using five-fold stratified cross-validation and an independent held-out test set.
+
+# Exploratory data analysis
+
+This section explores the Titanic passenger data before any model is built. We check the structure of the data and how much of it is missing, compare every passenger characteristic with the outcome we want to predict (whether the passenger survived, coded 1, or died, coded 0), and clean and transform the data so that it is ready for modelling. We finish by ranking the features by how strongly they relate to survival and choosing the five that we will carry into the initial model.
+
+We use Python with pandas [@mckinney2010], scikit-learn [@pedregosa2011], matplotlib [@hunter2007] and seaborn [@waskom2021]. The passenger records come from the Kaggle "Titanic: Machine Learning from Disaster" competition [@cukierski2012]. Each row is one passenger. Kaggle supplies two files: a training file of `{python} n_labelled` passengers whose survival outcome is known, and a test file of `{python} n_unlabelled` passengers whose outcome is hidden.
 
 ## Training and test data
 
-The Kaggle Titanic dataset consists of two files: a training file containing 891 passengers with known survival outcomes, and a test file containing 418 passengers whose survival outcomes are withheld. To enable independent model evaluation, we partition the 891 labelled observations into a training set (70%) and a held-out test set (30%) using stratified random sampling to preserve approximately the original proportions of survivors and non-survivors.
+The Kaggle Titanic dataset consists of two files: a training file containing `{python} n_labelled` passengers with known survival outcomes, and a test file containing `{python} n_unlabelled` passengers whose survival outcomes are withheld. To enable independent model evaluation, we partition the `{python} n_labelled` labelled observations into a training set (70%) and a held-out test set (30%) using stratified random sampling to preserve approximately the original proportions of survivors and non-survivors.
 
 We use the new training set for exploratory data analysis, preprocessing decisions, and model development. The held-out test set is reserved for final performance evaluation, while Kaggle's original unlabelled test file remains separate for generating predictions.
 
@@ -94,11 +254,11 @@ pd.read_csv(ROOT / "results" / "tables" / "training_summary.csv")
 
 *Table 2. The first five training rows (top) and summary statistics for the numeric columns (bottom).*
 
-The training data has 623 passengers and 12 columns. Passenger class, sex, siblings and spouses, parents and children, and fare are recorded for everyone. Age, cabin and port of boarding have gaps, which we examine next.
+The training data has `{python} n_development` passengers and `{python} n_raw_columns` columns. Passenger class, sex, siblings and spouses, parents and children, and fare are recorded for everyone. Age, cabin and port of boarding have gaps, which we examine next.
 
-Before comparing features, we check how balanced the target is. A model that predicts "did not survive" for everyone would already be right about 62% of the time on this data, so any model we build has to beat that baseline.
+Before comparing features, we check how balanced the target is. A model that predicts "did not survive" for everyone would already be right about `{python} non_survival_share_text` of the time on this data, so any model we build has to beat that baseline.
 
-![Figure 1. Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about 38% survivors.](../results/figures/figure_01_target_distribution.png)
+![Figure 1. Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about `{python} survival_share_text` survivors.](../results/figures/figure_01_target_distribution.png)
 
 ## Missing data
 
@@ -113,13 +273,13 @@ pd.read_csv(ROOT / "results" / "tables" / "missingness_summary.csv")
 
 ![Figure 2. Percentage of missing values per column. The two files have very similar gaps, so one cleaning recipe can serve both.](../results/figures/figure_02_missing_values.png)
 
-Cabin is missing for 77.4% of training passengers (482 of 623), age for 19.7% (123), and port of boarding for only 0.2% (1). The test file shows the same pattern for cabin (78.2%) and age (20.6%), and has one missing fare. No other column has gaps.
+Cabin is missing for `{python} train_missing_text['Cabin']` of training passengers (`{python} train_missing_count['Cabin']` of `{python} n_development`), age for `{python} train_missing_text['Age']` (`{python} train_missing_count['Age']`), and port of boarding for only `{python} train_missing_text['Embarked']` (`{python} train_missing_count['Embarked']`). The test file shows the same pattern for cabin (`{python} test_missing_text['Cabin']`) and age (`{python} test_missing_text['Age']`), and the number of missing fares is `{python} test_missing_count['Fare']`. No other column has gaps.
 
 Missing values are not always random, so we check whether being missing is itself related to survival.
 
 ![Figure 3. Survival rate by whether age and cabin were recorded. The dashed line is the overall survival rate, and numbers in brackets are group sizes.](../results/figures/figure_03_survival_by_missingness.png)
 
-Passengers with no recorded age survived approximately 28% of the time compared with 41% for those with a recorded age, and passengers with no recorded cabin survived approximately 29% compared with 70% for those with a cabin. These differences suggest that missingness may be associated with survival, so it is worth keeping simple "was it recorded?" flags next to the imputed values. Cabin in particular tells us more through whether it exists than through its content, so we do not try to fill it in.
+Passengers with no recorded age survived approximately `{python} age_recorded_survival_text[False]` of the time compared with `{python} age_recorded_survival_text[True]` for those with a recorded age, and passengers with no recorded cabin survived approximately `{python} cabin_recorded_survival_text[False]` compared with `{python} cabin_recorded_survival_text[True]` for those with a cabin. These differences suggest that missingness may be associated with survival, so it is worth keeping simple "was it recorded?" flags next to the imputed values. Cabin in particular tells us more through whether it exists than through its content, so we do not try to fill it in.
 
 **Decisions for missing data.** We fill in age using the median age of passengers with the same title, because titles such as "Master" (boys) and "Mrs" separate age groups far better than one overall median. We fill the missing ports with the most common port, and the single missing fare in the test file with the median fare of the same ticket class. For cabin we keep only a yes/no flag. All fill-in values are learned from the training data only and then applied unchanged to the test data, so no information leaks from the test file. For predictive modelling, missing values are imputed separately within each cross-validation training fold using the same strategies, preventing validation-fold information from influencing the imputation values.
 
@@ -130,9 +290,9 @@ We now look at each feature on its own against survival. The saved figures below
 ### Sex and passenger class
 ![Figure 4. Survival rate by sex, passenger class, and both together.](../results/figures/figure_04_sex_and_class.png)
 
-Sex is the strongest single signal in the data. In the training data 74.2% of women survived compared with 18.9% of men. Survival also falls steadily with passenger class, from 63.0% in first class to 47.3% in second and 24.2% in third. Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
+Sex is the strongest single signal in the data. In the training data `{python} sex_survival_text['female']` of women survived compared with `{python} sex_survival_text['male']` of men. Survival also falls steadily with passenger class, from `{python} class_survival_text[1]` in first class to `{python} class_survival_text[2]` in second and `{python} class_survival_text[3]` in third. Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
 
-The combined sex-and-class plot shows that the two effects interact. Almost all women in first class (96.8%) and second class (92.1%) survived, but only half of the women in third class (50.0%). Men in every class did poorly, from 36.9% in first class down to 13.5% in third. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
+The combined sex-and-class plot shows that the two effects interact. Almost all women in first class (`{python} sex_class_survival_text.loc[('female', 1)]`) and second class (`{python} sex_class_survival_text.loc[('female', 2)]`) survived, compared with `{python} sex_class_survival_text.loc[('female', 3)]` of women in third class. Men in every class did poorly, from `{python} sex_class_survival_text.loc[('male', 1)]` in first class down to `{python} sex_class_survival_text.loc[('male', 3)]` in third. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
 
 **Include in the model?** Yes, both sex and passenger class.
 
@@ -140,15 +300,15 @@ The combined sex-and-class plot shows that the two effects interact. Almost all 
 
 ![Figure 5. Age distribution of survivors and non-survivors, and survival rate by age group. Only passengers with a recorded age are shown.](../results/figures/figure_05_age_analysis.png)
 
-The age distributions of survivors and non-survivors overlap heavily, but survivors have a clear extra bump of very young children. By group, 61% of children aged 12 or under survived, compared with 37% of passengers aged 19 to 35 and only 15% of those aged 61 or over. Survival rates between ages 19 and 60 ranged from 37% to 44%, so the age effect is most pronounced in the youngest and oldest groups, which are small (46 and 13 passengers). A pattern like this shows up only weakly in a single correlation number.
+The age distributions of survivors and non-survivors overlap heavily, but survivors have a clear extra bump of very young children. By group, `{python} age_survival_text['0-12']` of children aged 12 or under survived, compared with `{python} age_survival_text['19-35']` of passengers aged 19 to 35 and only `{python} age_survival_text['61+']` of those aged 61 or over. Survival rates between ages 19 and 60 ranged from `{python} adult_min_survival_text` to `{python} adult_max_survival_text`, so the age effect is most pronounced in the youngest and oldest groups, which are small (`{python} age_counts['0-12']` and `{python} age_counts['61+']` passengers). A pattern like this shows up only weakly in a single correlation number.
 
-**Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in Figure 5 is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the 19.7% of passengers with no age.
+**Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in Figure 5 is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the `{python} train_missing_text['Age']` of passengers with no age.
 
 ### Fare
 
 ![Figure 6. Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class.](../results/figures/figure_06_fare_analysis.png)
 
-Fares are extremely right-skewed (skewness of about 5.0), with a maximum of 512.33 pounds and 9 passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value. Survivors paid more: the median fare was 26.0 pounds for survivors and 9.2 pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class.
+Fares are extremely right-skewed (skewness of about `{python} fare_skew_text`), with a maximum of `{python} max_fare_text` pounds and `{python} n_zero_fares` passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value. Survivors paid more: the median fare was `{python} median_fare_text[1]` pounds for survivors and `{python} median_fare_text[0]` pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class.
 
 **Include in the model?**  We retain fare in its log form as a candidate feature. It overlaps with passenger class, which we take into account in the feature selection below. However, fare was not among the five predictors selected from the development set.
 
@@ -156,15 +316,15 @@ Fares are extremely right-skewed (skewness of about 5.0), with a maximum of 512.
 
 ![Figure 7. Survival rate by family size and by whether the passenger travelled alone.](../results/figures/figure_07_family_analysis.png)
 
-We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). Survival is not a straight-line function of family size. People travelling alone survived approximately 31% of the time, small families of two to four did best (56%, 56%, and 71%), and large families of five or more did worst, with only 21% surviving. Collapsing this into "alone versus with family" keeps the main contrast, 31% versus 51%, in a single clean feature.
+We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). Survival is not a straight-line function of family size. People travelling alone survived approximately `{python} family_survival_text['1']` of the time, small families of two to four did best (`{python} family_survival_text['2']`, `{python} family_survival_text['3']`, and `{python} family_survival_text['4']`), and large families of five or more did worst, with only `{python} family_survival_text['5+']` surviving. Collapsing this into "alone versus with family" keeps the main contrast, `{python} alone_survival_text[True]` versus `{python} alone_survival_text[False]`, in a single clean feature.
 
 **Include in the model?** We retain the travelling-alone indicator and the number of parents and children aboard, which were selected among the five predictors from the development set. The number of siblings and spouses was not selected, while family size remains an optional predictor.
 
 ### Port of boarding
 
-![Figure 8. Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. One passenger with no recorded port is left out.](../results/figures/figure_08_port_analysis.png)
+![Figure 8. Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. Passengers with no recorded port (n = `{python} train_missing_count['Embarked']`) are left out.](../results/figures/figure_08_port_analysis.png)
 
-Passengers who boarded at Cherbourg survived more often (approximately 52%) than those from Queenstown (35%) or Southampton (35%). A substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
+Passengers who boarded at Cherbourg survived more often (approximately `{python} port_survival_text['C']`) than those from Queenstown (`{python} port_survival_text['Q']`) or Southampton (`{python} port_survival_text['S']`). A substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
 
 **Include in the model?**  Although boarding at Cherbourg partly overlaps with passenger class, it was selected among the five predictors from the development set.
 
@@ -172,7 +332,7 @@ Passengers who boarded at Cherbourg survived more often (approximately 52%) than
 
 ![Figure 9. Survival rate by title, and by passenger class and whether a cabin was recorded.](../results/figures/figure_09_title_and_cabin.png)
 
-Titles pack sex, age and marital status into one feature: "Master" (young boys) survived 60% of the time, while men titled "Mr" survived only 16%, and "Miss" and "Mrs" survived 71% and 79%. This is mostly the sex effect again, with the useful extra detail that boys fared far better than men.
+Titles pack sex, age and marital status into one feature: "Master" (young boys) survived `{python} title_survival_text['Master']` of the time, while men titled "Mr" survived only `{python} title_survival_text['Mr']`, and "Miss" and "Mrs" survived `{python} title_survival_text['Miss']` and `{python} title_survival_text['Mrs']`. This is mostly the sex effect again, with the useful extra detail that boys fared far better than men.
 
 Having a cabin recorded is associated with higher survival rates in every passenger class. However, these subgroup comparisons should be interpreted cautiously because some groups may contain relatively few passengers. A possible explanation is that cabin numbers were more likely to be recorded for people who survived to be interviewed, but these data cannot test that. Because most cabin information is missing and a recorded cabin is closely tied to first class, we treat it with care.
 
@@ -210,9 +370,9 @@ The processed-data type summary is also saved by the EDA script:
 pd.read_csv(ROOT / "results" / "tables" / "processed_feature_types.csv")
 ```
 
-*Table 5. Data types of the modelling columns after the transformations. All 19 columns are numeric.*
+*Table 5. Data types of the modelling columns after the transformations. `{python} n_model_features` columns are numeric.*
 
-All 19 candidate modelling columns are saved in the processed datasets, with missing values handled by the cleaning script.
+`{python} n_model_features` candidate modelling columns are saved in the processed datasets, with missing values handled by the cleaning script.
 
 ## Which features relate most strongly to survival?
 
@@ -226,7 +386,7 @@ The correlation matrix and feature rankings below describe relationships in the 
 
 The first column of the heatmap shows how each feature relates to survival, and the rest shows how the features relate to each other. Three things stand out.
 
-First, the strongest links with survival are being female (0.54), having the title "Mr" (-0.55), travelling in a lower class, meaning a higher class number (-0.37), and the log fare (0.34). Second, several features are close to duplicates of each other. Being female and having the title "Mr" are almost mirror images (-0.88), boarding at Cherbourg and Southampton are nearly opposite (-0.78), a recorded cabin follows passenger class (-0.74), and family size follows the alone flag (-0.71). Third, passenger class and the log fare are also related (-0.70), so they partly carry the same information.
+First, the strongest links with survival are being female (`{python} corr_text('Sex_female', 'Survived')`), having the title "Mr" (`{python} corr_text('Title_Mr', 'Survived')`), travelling in a lower class, meaning a higher class number (`{python} corr_text('Pclass', 'Survived')`), and the log fare (`{python} corr_text('FareLog', 'Survived')`). Second, several features are close to duplicates of each other. Being female and having the title "Mr" are almost mirror images (`{python} corr_text('Sex_female', 'Title_Mr')`), boarding at Cherbourg and Southampton are nearly opposite (`{python} corr_text('Embarked_C', 'Embarked_S')`), a recorded cabin follows passenger class (`{python} corr_text('HasCabin', 'Pclass')`), and family size follows the alone flag (`{python} corr_text('FamilySize', 'IsAlone')`). Third, passenger class and the log fare are also related (`{python} corr_text('Pclass', 'FareLog')`), so they partly carry the same information.
 
 ### Ranking the features
 
@@ -249,11 +409,11 @@ pd.read_csv(ROOT / "results" / "tables" / "feature_selection.csv")
 
 *Table 7. Selection of the five features most strongly correlated with survival, skipping near-duplicates of features already chosen.*
 
-The five features we select are sex, passenger class, travelling alone, boarding at Cherbourg, and the number of parents and children aboard. They come from walking down the correlation ranking and skipping any feature that nearly repeats one already chosen. The "cabin recorded" flag is correlated with survival (0.35) but is skipped because it is strongly associated with passenger class (-0.74), and most cabin values are missing. The title columns are left out of the ranking because they mostly restate sex (-0.88 with the title "Mr"), even though their raw correlations are as high as the top feature. The raw fare is replaced by the log fare, which remains a candidate but was not among the five selected features.
+The five features we select are sex, passenger class, travelling alone, boarding at Cherbourg, and the number of parents and children aboard. They come from walking down the correlation ranking and skipping any feature that nearly repeats one already chosen. The "cabin recorded" flag is correlated with survival (`{python} corr_text('HasCabin', 'Survived')`) but is skipped because it is strongly associated with passenger class (`{python} corr_text('HasCabin', 'Pclass')`), and most cabin values are missing. The title columns are left out of the ranking because they mostly restate sex (`{python} corr_text('Sex_female', 'Title_Mr')` with the title "Mr"), even though their raw correlations are as high as the top feature. The raw fare is replaced by the log fare, which remains a candidate but was not among the five selected features.
 
-Two caveats matter. The log fare is strongly correlated with passenger class (-0.70), close to our 0.70 cut-off for redundancy, so these two features overlap noticeably. Log fare was not selected among the five development-set predictors. Boarding at Cherbourg has a relatively weak correlation with survival (0.14) and partly reflects passenger class, as seen in Figure 8. The number of parents and children aboard was selected despite its modest correlation with survival (0.11).
+Two caveats matter. The log fare is strongly correlated with passenger class (`{python} corr_text('FareLog', 'Pclass')`), close to our 0.70 cut-off for redundancy, so these two features overlap noticeably. Log fare was not selected among the five development-set predictors. Boarding at Cherbourg has a relatively weak correlation with survival (`{python} corr_text('Embarked_C', 'Survived')`) and partly reflects passenger class, as seen in Figure 8. The number of parents and children aboard was selected despite its modest correlation with survival (`{python} corr_text('Parch', 'Survived')`).
 
-The mutual information ranking agrees that sex, title and fare are the most informative. It scores travelling alone (approximately 0.02), parents/children (approximately 0.02) and boarding at Cherbourg (approximately 0.01) much lower, although these features were selected by the correlation-based method. Age scores around 0.05 despite its weak linear correlation with survival (-0.08), consistent with the age-group pattern in Figure 5. Family size is a similar case: its correlation with survival is close to zero (0.04), yet its mutual information (approximately 0.05) is higher than that of travelling alone, which fits the non-linear pattern in Figure 7. We keep age and family size in the processed data as optional features, although they are not among the five selected by correlation.
+The mutual information ranking agrees that sex, title and fare are the most informative. It scores travelling alone (approximately `{python} mi_text['IsAlone']`), parents/children (approximately `{python} mi_text['Parch']`) and boarding at Cherbourg (approximately `{python} mi_text['Embarked_C']`) much lower, although these features were selected by the correlation-based method. Age scores around `{python} mi_text['Age']` despite its weak linear correlation with survival (`{python} corr_text('Age', 'Survived')`), consistent with the age-group pattern in Figure 5. Family size is a similar case: its correlation with survival is close to zero (`{python} corr_text('FamilySize', 'Survived')`), yet its mutual information (approximately `{python} mi_text['FamilySize']`) is higher than that of travelling alone, which fits the non-linear pattern in Figure 7. We keep age and family size in the processed data as optional features, although they are not among the five selected by correlation.
 
 ## Summary of the exploratory analysis
 
@@ -276,7 +436,7 @@ The mutual information ranking agrees that sex, title and fare are the most info
 
 In short, a passenger's chance of survival depended most on being a woman, travelling in a higher class and having paid a higher fare, with smaller contributions from travelling with family and from the port of boarding. About a fifth of the ages and most of the cabins were missing, and the missing values were themselves linked to survival. These findings describe associations in this one historical dataset; they do not show that any single factor caused a passenger to survive.
 
-Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in Figure 4, and a feature that is weak on its own may still help a model. Second, our development set contains only 623 passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
+Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in Figure 4, and a feature that is weak on its own may still help a model. Second, our development set contains only `{python} n_development` passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
 
 # Predictive modelling with logistic regression
 
@@ -291,7 +451,7 @@ pd.read_csv(ROOT / "results" / "tables" / "cross_validation_metrics.csv").round(
 
 *Table 8. Saved five-fold cross-validation metrics for the baseline, five-feature, and extended logistic regression models.*
 
-The five-feature model achieved a mean cross-validation accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829), compared with 61.6% for the baseline. The extended model achieved a mean accuracy of 82.3% (F1 = 0.759; ROC-AUC = 0.870), an increase of 4.5 percentage points over the five-feature model. The saved fold-level results are available in `results/tables/cross_validation_fold_metrics.csv`.
+The five-feature model achieved a mean cross-validation accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`), an increase of `{python} accuracy_gain_text` percentage points over the five-feature model. The saved fold-level results are available in `results/tables/cross_validation_fold_metrics.csv`.
 
 ## Diagnostic evaluation and feature weights
 
@@ -299,13 +459,13 @@ The following figure displays the saved out-of-fold confusion matrix and ROC cur
 
 ![Figure 12. Saved out-of-fold confusion matrix and ROC curve for the extended logistic regression model.](../results/figures/out_of_fold_diagnostics.png)
 
-The chart uses one out-of-fold prediction for each of the 623 development passengers. Its confusion matrix contains 340 true negatives, 44 false positives, 66 false negatives, and 173 true positives.
+The chart uses one out-of-fold prediction for each of the `{python} n_development` development passengers. Its confusion matrix contains `{python} oof_tn` true negatives, `{python} oof_fp` false positives, `{python} oof_fn` false negatives, and `{python} oof_tp` true positives.
 
 The coefficient plot is also loaded from the saved model outputs:
 
 ![Figure 13. Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png)
 
-The final model was fitted on all 623 development passengers and evaluated once on the separate 268-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.
+The final model was fitted on all `{python} n_development` development passengers and evaluated once on the separate `{python} n_heldout`-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.
 
 ```{python}
 #| label: heldout-metrics
@@ -322,15 +482,15 @@ pd.read_csv(
 )
 ```
 
-*Table 10. Confusion matrix for the held-out data (150 true negatives, 15 false positives, 26 false negatives, and 77 true positives).*
+*Table 10. Confusion matrix for the held-out data (`{python} heldout_tn` true negatives, `{python} heldout_fp` false positives, `{python} heldout_fn` false negatives, and `{python} heldout_tp` true positives).*
 
-The model achieved 84.7% held-out accuracy and an F1 score of 0.790. Predictions for Kaggle's 418 unlabelled test passengers were saved separately and were not used to calculate these performance metrics.
+The model achieved `{python} heldout_accuracy_text` held-out accuracy and an F1 score of `{python} heldout_f1_text`. Predictions for Kaggle's `{python} n_unlabelled` unlabelled test passengers were saved separately and were not used to calculate these performance metrics.
 
 # Discussion and conclusions
 
-Using five-fold stratified cross-validation on the 623-passenger development set, the five-feature logistic regression model achieved a mean accuracy of 77.8% (F1 = 0.711; ROC-AUC = 0.829), compared with 61.6% for the majority-class baseline. The extended model achieved a mean accuracy of 82.3% (F1 = 0.759; ROC-AUC = 0.870). On the independent 268-passenger holdout, it achieved 84.7% accuracy and an F1 score of 0.790. These results suggest that the extended model predicted survival more accurately in this evaluation, while the observed associations involving passenger sex and class remain consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
+Using five-fold stratified cross-validation on the `{python} n_development`-passenger development set, the five-feature logistic regression model achieved a mean accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the majority-class baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`). On the independent `{python} n_heldout`-passenger holdout, it achieved `{python} heldout_accuracy_text` accuracy and an F1 score of `{python} heldout_f1_text`. These results suggest that the extended model predicted survival more accurately in this evaluation, while the observed associations involving passenger sex and class remain consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
 
-Two main limitations apply to this analysis: (1) our findings describe statistical associations in a single 1912 dataset rather than causal effects, and missing values in age (20%) and cabin (77%) may not be missing completely at random; and (2) we evaluated default ridge regularization with a linear log-odds boundary, where out-of-fold recall on survivors (72.4%) remains lower than specificity on non-survivors (88.5%). An additional limitation is that the held-out evaluation uses a single stratified split, so performance estimates may vary across different partitions of the data. Future work can explore hyperparameter tuning of the regularization strength, probability threshold adjustment, or non-linear classifiers.
+Two main limitations apply to this analysis: (1) our findings describe statistical associations in a single 1912 dataset rather than causal effects, and missing values in age (`{python} train_missing_rounded_text['Age']`) and cabin (`{python} train_missing_rounded_text['Cabin']`) may not be missing completely at random; and (2) we evaluated default ridge regularization with a linear log-odds boundary, where out-of-fold recall on survivors (`{python} oof_recall_text`) remains lower than specificity on non-survivors (`{python} oof_specificity_text`). An additional limitation is that the held-out evaluation uses a single stratified split, so performance estimates may vary across different partitions of the data. Future work can explore hyperparameter tuning of the regularization strength, probability threshold adjustment, or non-linear classifiers.
 
 # References
 
