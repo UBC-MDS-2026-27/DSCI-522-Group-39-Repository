@@ -12,6 +12,8 @@ This script implements Step 2 of the Milestone 3 pipeline:
    processed CSV datasets and summary tables for downstream scripts.
 """
 
+import os
+import sys
 from pathlib import Path
 
 import click
@@ -19,6 +21,9 @@ import numpy as np
 import pandas as pd
 import pointblank as pb
 from sklearn.model_selection import train_test_split
+
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from src.extract_title import extract_title
 
 TRAIN_COLUMNS = [
     "PassengerId",
@@ -337,13 +342,6 @@ def validate_training_split(train_split: pd.DataFrame) -> None:
         raise click.ClickException(
             f"Training split validation failed (items 9-11): {error}"
         ) from error
-
-
-def extract_title(names: pd.Series) -> pd.Series:
-    """Extract normalized passenger titles from Name and group rare titles."""
-    titles = names.str.extract(r" ([A-Za-z]+)\.", expand=False)
-    titles = titles.replace({"Mlle": "Miss", "Ms": "Miss", "Mme": "Mrs"})
-    return titles.where(titles.isin(["Mr", "Mrs", "Miss", "Master"]), "Rare")
 
 
 def add_simple_features(df: pd.DataFrame) -> pd.DataFrame:
