@@ -465,6 +465,8 @@ The coefficient plot is also loaded from the saved model outputs:
 
 ![Figure 13. Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png)
 
+Several predictors contain overlapping information, such as sex and title, or family size and travelling alone. This overlap can make individual coefficients sensitive to the other predictors included in the model. The sex-by-class interaction also means that the association between sex and survival depends on passenger class. These coefficients should therefore be interpreted together, not as separate causal effects.
+
 The final model was fitted on all `{python} n_development` development passengers and evaluated once on the separate `{python} n_heldout`-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.
 
 ```{python}

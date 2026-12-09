@@ -3471,6 +3471,7 @@ var requirejs,require,define;(function(global,setTimeout){var req,s,head,baseEle
 <figcaption>Figure 13. Standardized logistic regression coefficients from the saved final extended model.</figcaption>
 </figure>
 </div>
+<p>Several predictors contain overlapping information, such as sex and title, or family size and travelling alone. This overlap can make individual coefficients sensitive to the other predictors included in the model. The sex-by-class interaction also means that the association between sex and survival depends on passenger class. These coefficients should therefore be interpreted together, not as separate causal effects.</p>
 <p>The final model was fitted on all 623 development passengers and evaluated once on the separate 268-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.</p>
 <div id="cell-heldout-metrics" class="cell" data-execution_count="12">
 <details class="code-fold">
