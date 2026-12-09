@@ -12,11 +12,7 @@ import seaborn as sns
 from sklearn.dummy import DummyClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
-    accuracy_score,
     confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
     roc_auc_score,
     roc_curve,
 )
@@ -29,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.clean_validate_split import learn_fill_values, preprocess
+from src.calculate_metrics import calculate_metrics
 
 SEED = 522
 N_SPLITS = 5
@@ -282,21 +279,6 @@ def make_model(seed: int) -> Pipeline:
             ),
         ]
     )
-
-
-def calculate_metrics(
-    actual: pd.Series | np.ndarray,
-    predicted: np.ndarray,
-    probabilities: np.ndarray,
-) -> dict[str, float]:
-    """Calculate the classification metrics used in the report."""
-    return {
-        "Accuracy": accuracy_score(actual, predicted),
-        "Precision": precision_score(actual, predicted, zero_division=0),
-        "Recall": recall_score(actual, predicted, zero_division=0),
-        "F1-score": f1_score(actual, predicted, zero_division=0),
-        "ROC-AUC": roc_auc_score(actual, probabilities),
-    }
 
 
 def run_cross_validation(
