@@ -64,50 +64,30 @@ From the repository root, download the image version specified in `docker-compos
 docker compose pull
 ```
 
-### 4. Run the analysis pipeline scripts in order
+### 4. Run the complete pipeline
 
-Run each of the four pipeline scripts from the repository root inside the project container. Each command uses `--rm`, so Docker automatically stops and removes the temporary container as soon as the script finishes. All generated datasets, figures, tables, and models are written directly to your local project folder.
-
-**Step 4a — Download or verify the raw datasets** (reuses the committed files in `data/raw/` without requiring Kaggle credentials; downloads missing files if absent):
+From the repository root, run:
 
 ```sh
-docker compose run --rm analysis-env uv run python scripts/download_data.py --input-url https://www.kaggle.com/competitions/titanic --output-dir data/raw
+docker compose run --rm analysis-env make all
 ```
 
-**Step 4b — Validate the raw data (11-item `pointblank` checklist), perform the 70/30 stratified split, and preprocess features:**
+This runs the pipeline in order: use the committed raw data (downloading any missing files), validate and preprocess it, generate the EDA and model outputs, render the Quarto report, and publish it to `docs/index.html`. The Makefile uses `uv run` for project commands. It tracks file dependencies, so a second `make all` does no work when inputs have not changed.
+
+To remove generated outputs and rebuild them later, run:
 
 ```sh
-docker compose run --rm analysis-env uv run python scripts/clean_validate_split.py --raw-dir data/raw --out-dir data/processed --results-dir results --test-size 0.30 --seed 522
+docker compose run --rm analysis-env make clean
 ```
 
-**Step 4c — Generate exploratory data analysis figures, summary tables, and selected features:**
-
-```sh
-docker compose run --rm analysis-env uv run python scripts/eda.py --train-path data/processed/train_split.csv --kaggle-test-path data/raw/test.csv --processed-train-path data/processed/train_processed.csv --output-dir results --selected-features-path data/processed/selected_features.txt --seed 522
-```
-
-**Step 4d — Run leak-free five-fold cross-validation, fit and evaluate the final model on the held-out set, and generate Kaggle predictions:**
-
-```sh
-docker compose run --rm analysis-env uv run python scripts/fit_evaluate_model.py --train-path data/processed/train_split.csv --processed-train-path data/processed/train_processed.csv --processed-holdout-path data/processed/holdout_processed.csv --processed-test-path data/processed/test_processed.csv --selected-features-path data/processed/selected_features.txt --results-dir results --predictions-path data/processed/test_predictions.csv --model-path results/models/extended_logistic_regression.joblib --n-splits 5 --seed 522
-```
-
-### 5. Render the report
-
-After the four pipeline scripts finish, render the Quarto report from the repository root:
-
-```sh
-docker compose run --rm analysis-env uv run quarto render
-```
-
-This command displays the saved figures and tables from `results/` in `analysis/titanic-survival-prediction.html` without recomputing the analysis, and automatically removes the temporary container when rendering finishes.
+This removes `data/processed/`, `results/`, and the rendered report in `analysis/`, while preserving `data/raw/` and the entire `docs/` directory.
 
 ### Optional: Run the automated test suite
 
-To verify all four pipeline scripts and all 11 data validation failure checks inside the project container, run:
+To run the project tests inside the container, run:
 
 ```sh
-docker compose run --rm analysis-env uv run python -m unittest discover -s tests -v
+docker compose run --rm analysis-env uv run python -m pytest
 ```
 
 The raw Titanic data files are included in the repository, so Kaggle API credentials are not needed to run the pipeline or render the report.
