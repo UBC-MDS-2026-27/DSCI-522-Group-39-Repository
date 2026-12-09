@@ -2,12 +2,17 @@
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlparse
 from zipfile import BadZipFile, ZipFile
 
 import click
+
+# Make the project root available when running this script directly.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.parse_kaggle_url import parse_kaggle_url
 
 
 def download_missing_files(competition, output_dir, missing_files):
@@ -89,23 +94,10 @@ def download_missing_files(competition, output_dir, missing_files):
 )
 def main(input_url, output_dir):
     """Download missing raw files or reuse files already present."""
-    parsed = urlparse(input_url)
-    parts = parsed.path.strip("/").split("/")
-
-    # Obtain the competition name from the supplied Kaggle URL.
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname not in {"kaggle.com", "www.kaggle.com"}
-        or len(parts) != 2
-        or parts[0] != "competitions"
-        or not parts[1]
-    ):
-        raise click.BadParameter(
-            "Use a URL such as https://www.kaggle.com/competitions/titanic.",
-            param_hint="--input-url",
-        )
-
-    competition = parts[1]
+    try:
+        competition = parse_kaggle_url(input_url)
+    except (TypeError, ValueError) as error:
+        raise click.BadParameter(str(error), param_hint="--input-url") from error
     required_files = ("train.csv", "test.csv")
 
     try:
