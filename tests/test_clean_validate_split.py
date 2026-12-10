@@ -66,15 +66,19 @@ class CleanValidateSplitTests(unittest.TestCase):
         self.assertEqual(test_proc.isna().sum().sum(), 0)
 
         for table_name in [
-            "train_head.csv",
-            "train_describe.csv",
-            "missing_summary.csv",
             "imputation_age_by_title.csv",
             "imputation_fare_by_class.csv",
             "imputation_embarked_mode.csv",
-            "processed_dtypes.csv",
         ]:
             self.assertTrue((self.results_dir / "tables" / table_name).exists())
+
+        for removed_table in [
+            "train_head.csv",
+            "train_describe.csv",
+            "missing_summary.csv",
+            "processed_dtypes.csv",
+        ]:
+            self.assertFalse((self.results_dir / "tables" / removed_table).exists())
 
     def test_item01_bad_file_format_fails(self):
         (self.raw_dir / "train.csv").write_text("")

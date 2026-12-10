@@ -491,30 +491,7 @@ def main(
     )
     test_proc[keep_cols].to_csv(out_dir / "test_processed.csv", index=False)
 
-    # Save preprocessing summary tables (Tables 2-5 in the report)
-    train_split.head().to_csv(tables_dir / "train_head.csv", index=False)
-    train_split.describe().T.round(2).rename_axis("Feature").reset_index().to_csv(
-        tables_dir / "train_describe.csv", index=False
-    )
-
-    cols = list(raw_test.columns)
-    missing_summary = pd.DataFrame(
-        {
-            "Column": cols,
-            "Training: missing (n)": train_split[cols].isna().sum().values,
-            "Training: missing (%)": (
-                train_split[cols].isna().mean().values * 100
-            ).round(1),
-            "Test: missing (n)": raw_test[cols].isna().sum().values,
-            "Test: missing (%)": (raw_test[cols].isna().mean().values * 100).round(1),
-        }
-    )
-    missing_summary = missing_summary[
-        (missing_summary["Training: missing (n)"] > 0)
-        | (missing_summary["Test: missing (n)"] > 0)
-    ].sort_values("Training: missing (%)", ascending=False)
-    missing_summary.to_csv(tables_dir / "missing_summary.csv", index=False)
-
+    # Save training imputation summary tables used in the report
     fill_values["age_by_title"].rename("Median age (years)").reset_index().to_csv(
         tables_dir / "imputation_age_by_title.csv", index=False
     )
@@ -524,15 +501,10 @@ def main(
     pd.DataFrame({"Most common port": [fill_values["embarked_mode"]]}).to_csv(
         tables_dir / "imputation_embarked_mode.csv", index=False
     )
-    train_proc[FEATURES].dtypes.astype(str).value_counts().rename_axis(
-        "Data type"
-    ).reset_index(name="Number of columns").to_csv(
-        tables_dir / "processed_dtypes.csv", index=False
-    )
 
     click.echo(
         f"Validation passed (all 11 checks). Saved splits ({len(train_split)} train, "
-        f"{len(holdout_split)} holdout), processed datasets, and summary tables to "
+        f"{len(holdout_split)} holdout), processed datasets, and imputation tables to "
         f"{out_dir} and {tables_dir}."
     )
 

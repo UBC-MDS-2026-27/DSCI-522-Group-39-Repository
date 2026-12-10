@@ -26,7 +26,7 @@ Deliberately disrupting discussions, dismissing others' contributions, repeatedl
 
 ## Reporting and Resolving Concerns
 
-Concerns should be reported privately to a designated Group 39 representative. If the concern involves that representative, it may be raised with another team member or the DSCI 522 instructional team.
+Concerns should be reported privately to the designated Group 39 representative, **Rakshit Kapoor**, via direct message on the DSCI 522 course Slack. If the concern involves Rakshit Kapoor, it may be raised privately via Slack DM with another Group 39 member (Tahir Hussain, Teeba Obaid, or Jaylon Huang) or with the DSCI 522 instructional team.
 
 Reports will be handled fairly and as confidentially as reasonably possible. Where appropriate, the team will follow the conflict-resolution process established in its teamwork contract, seeking assistance from the instructor or teaching assistants when necessary.
 

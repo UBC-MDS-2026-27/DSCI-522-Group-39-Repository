@@ -6,13 +6,9 @@ PREPROCESS_OUTPUTS := \
 	data/processed/train_processed.csv \
 	data/processed/holdout_processed.csv \
 	data/processed/test_processed.csv \
-	results/tables/train_head.csv \
-	results/tables/train_describe.csv \
-	results/tables/missing_summary.csv \
 	results/tables/imputation_age_by_title.csv \
 	results/tables/imputation_fare_by_class.csv \
-	results/tables/imputation_embarked_mode.csv \
-	results/tables/processed_dtypes.csv
+	results/tables/imputation_embarked_mode.csv
 
 EDA_OUTPUTS := \
 	data/processed/selected_features.txt \

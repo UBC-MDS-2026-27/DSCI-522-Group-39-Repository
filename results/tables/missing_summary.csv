@@ -1,5 +1,0 @@
-Column,Training: missing (n),Training: missing (%),Test: missing (n),Test: missing (%)
-Cabin,482,77.4,327,78.2
-Age,123,19.7,86,20.6
-Embarked,1,0.2,0,0.0
-Fare,0,0.0,1,0.2
