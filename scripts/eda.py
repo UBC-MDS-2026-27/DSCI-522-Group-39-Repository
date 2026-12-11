@@ -1,14 +1,24 @@
 """Create the Titanic EDA figures, tables, and selected-feature list."""
 
+import os
+import sys
+import warnings
 from pathlib import Path
 
 import click
+from matplotlib import MatplotlibDeprecationWarning
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.feature_selection import mutual_info_classif
+
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from src.select_top_features import select_top_features
+from src.summarize_missingness import summarize_missingness
+from src.summarize_survival import summarize_survival
+from src.validate_eda_inputs import validate_eda_inputs
 
 SEED = 522
 BLUE, ORANGE, GREY = "#0072B2", "#D55E00", "#999999"
@@ -19,6 +29,10 @@ FEATURES = [
     "FamilySize", "IsAlone", "HasCabin", "AgeMissing", "Embarked_C",
     "Embarked_Q", "Embarked_S", "Title_Master", "Title_Miss", "Title_Mr",
     "Title_Mrs", "Title_Rare",
+]
+RAW_REQUIRED = [
+    "Survived", "Pclass", "Sex", "Age", "SibSp", "Parch", "Fare",
+    "Cabin", "Embarked", "Name",
 ]
 CANDIDATES = [
     "Sex_female", "Pclass", "HasCabin", "FareLog", "IsAlone",
@@ -53,9 +67,7 @@ def add_eda_features(data):
 
 def survival_bars(ax, data, column, overall, order=None, labels=None, xlabel=""):
     """Plot survival rate and sample size for each category."""
-    summary = data.groupby(column, observed=True)["Survived"].agg(["mean", "size"])
-    if order is not None:
-        summary = summary.reindex(order)
+    summary = summarize_survival(data, column, order=order)
     names = labels or [str(value) for value in summary.index]
     bars = ax.bar(names, summary["mean"] * 100, color=BLUE)
     for bar, row in zip(bars, summary.itertuples()):
@@ -72,24 +84,6 @@ def save_plot(fig, path):
     fig.tight_layout()
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
-
-
-def check_inputs(train, kaggle_test, processed):
-    """Fail early when an input file does not match the expected data contract."""
-    raw_required = {
-        "Survived", "Pclass", "Sex", "Age", "SibSp", "Parch", "Fare",
-        "Cabin", "Embarked", "Name",
-    }
-    missing = raw_required - set(train.columns)
-    if missing:
-        raise ValueError(f"Raw training data is missing columns: {sorted(missing)}")
-    if "Survived" in kaggle_test.columns:
-        raise ValueError("Kaggle test data must be unlabelled (no Survived column).")
-    missing = {"Survived", *FEATURES} - set(processed.columns)
-    if missing:
-        raise ValueError(f"Processed training data is missing columns: {sorted(missing)}")
-    if train.empty or processed.empty:
-        raise ValueError("Training input files must not be empty.")
 
 
 def make_figures(train, kaggle_test, processed, figures_dir, seed):
@@ -111,15 +105,7 @@ def make_figures(train, kaggle_test, processed, figures_dir, seed):
     save_plot(fig, figures_dir / "figure_01_target_distribution.png")
 
     # Figure 2: compare missing values in development and Kaggle test data.
-    common = [col for col in kaggle_test.columns if col in train.columns]
-    missing = pd.DataFrame({
-        "Training: missing (n)": train[common].isna().sum(),
-        "Training: missing (%)": train[common].isna().mean() * 100,
-        "Test: missing (n)": kaggle_test[common].isna().sum(),
-        "Test: missing (%)": kaggle_test[common].isna().mean() * 100,
-    })
-    missing = missing[(missing[["Training: missing (n)", "Test: missing (n)"]] > 0)
-                      .any(axis=1)].sort_values("Training: missing (%)", ascending=False)
+    missing = summarize_missingness(train, kaggle_test)
     missing.round(1).to_csv(figures_dir.parent / "tables" / "missingness_summary.csv")
     plot_missing = missing[["Training: missing (%)", "Test: missing (%)"]].copy()
     plot_missing.columns = ["Development data", "Kaggle test data"]
@@ -172,9 +158,13 @@ def make_figures(train, kaggle_test, processed, figures_dir, seed):
     sns.histplot(data=eda, x="FareLog", hue="Outcome", palette=OUTCOME_COLORS, bins=30,
                  element="step", stat="density", common_norm=False, alpha=0.35, ax=axes[0])
     axes[0].set(title="Fare distribution", xlabel="Fare (log scale, log of 1 + pounds)", ylabel="Density")
-    sns.boxplot(data=eda, x="Class", y="FareLog", hue="Outcome", palette=OUTCOME_COLORS,
-                order=["First", "Second", "Third"], hue_order=["Did not survive", "Survived"],
-                fliersize=2, ax=axes[1])
+    # seaborn 0.13.2 uses a matplotlib option that matplotlib 3.11 deprecates.
+    # The figure is not affected, so this one warning is ignored.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MatplotlibDeprecationWarning)
+        sns.boxplot(data=eda, x="Class", y="FareLog", hue="Outcome", palette=OUTCOME_COLORS,
+                    order=["First", "Second", "Third"], hue_order=["Did not survive", "Survived"],
+                    fliersize=2, ax=axes[1])
     axes[1].set(title="Fare within each class", xlabel="Passenger class",
                 ylabel="Fare (log scale, log of 1 + pounds)")
     save_plot(fig, figures_dir / "figure_06_fare_analysis.png")
@@ -218,11 +208,15 @@ def make_figures(train, kaggle_test, processed, figures_dir, seed):
     heat = corr.loc[columns, columns]
     mask = np.triu(np.ones_like(heat, dtype=bool), k=1)
     fig, ax = plt.subplots(figsize=(12, 9))
-    sns.heatmap(heat, mask=mask, annot=True, fmt=".2f", annot_kws={"size": 7},
-                cmap="RdBu_r", center=0, vmin=-1, vmax=1, linewidths=0.4,
-                linecolor="white", xticklabels=[LABELS[c] for c in columns],
-                yticklabels=[LABELS[c] for c in columns],
-                cbar_kws={"label": "Pearson correlation", "shrink": 0.8}, ax=ax)
+    # seaborn 0.13.2 calls a matplotlib function that will be deprecated.
+    # The figure is not affected, so this one warning is ignored.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PendingDeprecationWarning)
+        sns.heatmap(heat, mask=mask, annot=True, fmt=".2f", annot_kws={"size": 7},
+                    cmap="RdBu_r", center=0, vmin=-1, vmax=1, linewidths=0.4,
+                    linecolor="white", xticklabels=[LABELS[c] for c in columns],
+                    yticklabels=[LABELS[c] for c in columns],
+                    cbar_kws={"label": "Pearson correlation", "shrink": 0.8}, ax=ax)
     ax.set_title("Correlation between survival and candidate features")
     ax.tick_params(axis="x", rotation=45)
     ax.tick_params(axis="y", rotation=0)
@@ -230,23 +224,8 @@ def make_figures(train, kaggle_test, processed, figures_dir, seed):
 
     # Figure 11: correlation ranking, redundancy check, and mutual information.
     target_corr = corr["Survived"].drop("Survived")
-    selected, selection_rows = [], []
-    ranked = target_corr[CANDIDATES].abs().sort_values(ascending=False).index
-    for feature in ranked:
-        duplicates = [(chosen, corr.loc[feature, chosen]) for chosen in selected
-                      if abs(corr.loc[feature, chosen]) >= 0.70]
-        if len(selected) >= 5:
-            decision, reason = "Not selected", "top five already chosen"
-        elif duplicates:
-            decision = "Not selected"
-            reason = f"near-duplicate of {LABELS[duplicates[0][0]].lower()} (r = {duplicates[0][1]:.2f})"
-        else:
-            selected.append(feature)
-            decision, reason = "Selected", "high correlation, not redundant"
-        selection_rows.append([LABELS[feature], round(target_corr[feature], 3), decision, reason])
-    selection = pd.DataFrame(selection_rows, columns=[
-        "Feature", "Correlation with survival", "Decision", "Reason"
-    ])
+    selected, selection = select_top_features(corr, "Survived", CANDIDATES, labels=LABELS)
+    selection = selection.rename(columns={"Correlation with target": "Correlation with survival"})
 
     discrete = [feature not in ("Age", "Fare", "FareLog") for feature in FEATURES]
     mutual_info = pd.Series(mutual_info_classif(
@@ -289,7 +268,9 @@ def main(train_path, kaggle_test_path, processed_train_path, output_dir, selecte
     train = pd.read_csv(train_path)
     kaggle_test = pd.read_csv(kaggle_test_path)
     processed = pd.read_csv(processed_train_path)
-    check_inputs(train, kaggle_test, processed)
+    validate_eda_inputs(
+        train, kaggle_test, processed, RAW_REQUIRED, FEATURES
+    )
 
     figures_dir, tables_dir = output_dir / "figures", output_dir / "tables"
     figures_dir.mkdir(parents=True, exist_ok=True)
