@@ -59,31 +59,31 @@ Team members should replace the placeholders in their sections with their review
 
 - **Feedback:** Include each author's affiliation beside their name.
 - **Change:** Changed the `author` field in `analysis/titanic-survival-prediction.qmd` to list each author with the affiliation "Master of Data Science, University of British Columbia", and re-rendered the report.
-- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), [PR #94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94).
+- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`16742ba`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/16742ba62f20feee134f4bb40559762ceb4e0f70).
 
 ### Comment 2: Importance of the research question
 
 - **Feedback:** Explain the importance of the research question and who could benefit from the analysis.
 - **Change:** Added a paragraph to the Introduction explaining why the question matters and who could benefit (historians and social scientists, students and practitioners, and planners of evacuations).
-- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), [PR #94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94).
+- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`16742ba`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/16742ba62f20feee134f4bb40559762ceb4e0f70).
 
 ### Comment 3: Figure 13 for non-technical readers
 
 - **Feedback:** The coefficient plot (Figure 13) could be better interpreted or explained for non-technical audiences.
 - **Change:** Added a plain-language "How to read Figure 13" paragraph explaining bar colour, direction, and length, and naming the three largest effects from the saved coefficients table.
-- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), [PR #94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94).
+- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`16742ba`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/16742ba62f20feee134f4bb40559762ceb4e0f70).
 
 ### Comment 4: DOI for McKinney (2010)
 
 - **Feedback:** Include the DOI or a link for the reference McKinney, Wes. 2010.
 - **Change:** Added the DOI field to the `mckinney2010` entry in `analysis/references.bib`.
-- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), [PR #94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94).
+- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`88e5740`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/88e5740b8e9c78c67af6378229fe6a37c21b3bcd).
 
 ### Comment 5: Contact email in `CONTRIBUTING.md`
 
 - **Feedback:** Include a contact email in `CONTRIBUTING.md` for new contributors looking for support.
 - **Change:** Added a "Getting Help" section to `CONTRIBUTING.md`. The group has no shared email, so it lists GitHub Issues and a direct message to any of the four Group 39 members on the DSCI 522 course Slack as the support channels.
-- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), [PR #94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94).
+- **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`093e794`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/093e7949c38b13fd2834fbe311e0b73093b3e08d).
 
 ## Peer review: [Reviewer 4 username]
 
