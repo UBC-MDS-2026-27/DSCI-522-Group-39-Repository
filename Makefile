@@ -58,13 +58,13 @@ REPORT_INPUTS := \
 all: publish
 
 # Download missing raw data while reusing the committed CSVs when present.
-$(RAW_DATA) &:
+$(RAW_DATA) &: scripts/download_data.py src/parse_kaggle_url.py pyproject.toml uv.lock
 	uv run python scripts/download_data.py \
 		--input-url https://www.kaggle.com/competitions/titanic \
 		--output-dir data/raw
 
 # Validate, split, and preprocess the raw data and save the preprocessing tables.
-$(PREPROCESS_OUTPUTS) &: $(RAW_DATA) scripts/clean_validate_split.py pyproject.toml uv.lock
+$(PREPROCESS_OUTPUTS) &: $(RAW_DATA) scripts/clean_validate_split.py src/extract_title.py pyproject.toml uv.lock
 	uv run python scripts/clean_validate_split.py \
 		--raw-dir data/raw \
 		--out-dir data/processed \

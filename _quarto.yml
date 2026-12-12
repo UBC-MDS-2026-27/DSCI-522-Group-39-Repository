@@ -7,9 +7,8 @@ format:
   html:
     toc: true
     number-sections: true
-    code-fold: true
 
 execute:
-  echo: true
+  echo: false
   warning: false
   message: false

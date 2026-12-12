@@ -260,7 +260,7 @@ We use the new training set for exploratory data analysis, preprocessing decisio
 
 ## The variables
 
-Table 1 describes each column in the data. The last column of the table says what we expect to do with it, which we justify in the sections below.
+@tbl-variables describes each column in the data. The last column of the table says what we expect to do with it, which we justify in the sections below.
 
 | Column in the data | Meaning | Plan |
 |:--|:--|:--|
@@ -277,46 +277,47 @@ Table 1 describes each column in the data. The last column of the table says wha
 | Ticket | Ticket number | Excluded |
 | PassengerId | Row identifier | Excluded (identifier only) |
 
-*Table 1. Description of each column in the Titanic data and how we plan to use it.*
+: Description of each column in the Titanic data and how we plan to use it. {#tbl-variables}
 
 ## A first look at the training data
 
+@tbl-first-look previews the first five passengers in the development training set, and @tbl-training-summary summarizes the numeric columns.
+
 ```{python}
-#| label: first-look
+#| label: tbl-first-look
+#| tbl-cap: "First five rows of the development training data."
 pd.read_csv(ROOT / "results" / "tables" / "training_head.csv")
 ```
 
 ```{python}
-#| label: training-summary
+#| label: tbl-training-summary
+#| tbl-cap: "Summary statistics for the numeric columns in the development training data."
 pd.read_csv(ROOT / "results" / "tables" / "training_summary.csv")
 ```
 
-*Table 2. The first five training rows (top) and summary statistics for the numeric columns (bottom).*
-
 The training data has `{python} n_development` passengers and `{python} n_raw_columns` columns. Passenger class, sex, siblings and spouses, parents and children, and fare are recorded for everyone. Age, cabin and port of boarding have gaps, which we examine next.
 
-Before comparing features, we check how balanced the target is. A model that predicts "did not survive" for everyone would already be right about `{python} non_survival_share_text` of the time on this data, so any model we build has to beat that baseline.
+Before comparing features, we check how balanced the target is (@fig-target-distribution). A model that predicts "did not survive" for everyone would already be right about `{python} non_survival_share_text` of the time on this data, so any model we build has to beat that baseline.
 
-![Figure 1. Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about `{python} survival_share_text` survivors.](../results/figures/figure_01_target_distribution.png)
+![Number of training passengers who survived and who did not. The classes are moderately imbalanced, with about `{python} survival_share_text` survivors.](../results/figures/figure_01_target_distribution.png){#fig-target-distribution}
 
 ## Missing data
 
-We now measure how much of each column is missing in the training set. For comparison we also count the missing values in the test file, because it will be cleaned in the same way later. These counts do not influence any decision.
+We now measure how much of each column is missing in the training set (@tbl-missing-summary and @fig-missing-values). For comparison we also count the missing values in the test file, because it will be cleaned in the same way later. These counts do not influence any decision.
 
 ```{python}
-#| label: missing-table
+#| label: tbl-missing-summary
+#| tbl-cap: "Columns with missing values in the development training data and in the Kaggle test data."
 pd.read_csv(ROOT / "results" / "tables" / "missingness_summary.csv")
 ```
 
-*Table 3. Columns with missing values in the training data and in the test data.*
-
-![Figure 2. Percentage of missing values per column. The two files have very similar gaps, so one cleaning recipe can serve both.](../results/figures/figure_02_missing_values.png)
+![Percentage of missing values per column. The two files have very similar gaps, so one cleaning recipe can serve both.](../results/figures/figure_02_missing_values.png){#fig-missing-values}
 
 Cabin is missing for `{python} train_missing_text['Cabin']` of training passengers (`{python} train_missing_count['Cabin']` of `{python} n_development`), age for `{python} train_missing_text['Age']` (`{python} train_missing_count['Age']`), and port of boarding for only `{python} train_missing_text['Embarked']` (`{python} train_missing_count['Embarked']`). The test file shows the same pattern for cabin (`{python} test_missing_text['Cabin']`) and age (`{python} test_missing_text['Age']`), and the number of missing fares is `{python} test_missing_count['Fare']`. No other column has gaps.
 
-Missing values are not always random, so we check whether being missing is itself related to survival.
+Missing values are not always random, so we check whether being missing is itself related to survival (@fig-survival-missingness).
 
-![Figure 3. Survival rate by whether age and cabin were recorded. The dashed line is the overall survival rate, and numbers in brackets are group sizes.](../results/figures/figure_03_survival_by_missingness.png)
+![Survival rate by whether age and cabin were recorded. The dashed line is the overall survival rate, and numbers in brackets are group sizes.](../results/figures/figure_03_survival_by_missingness.png){#fig-survival-missingness}
 
 Passengers with no recorded age survived approximately `{python} age_recorded_survival_text[False]` of the time compared with `{python} age_recorded_survival_text[True]` for those with a recorded age, and passengers with no recorded cabin survived approximately `{python} cabin_recorded_survival_text[False]` compared with `{python} cabin_recorded_survival_text[True]` for those with a cabin. These differences suggest that missingness may be associated with survival, so it is worth keeping simple "was it recorded?" flags next to the imputed values. Cabin in particular tells us more through whether it exists than through its content, so we do not try to fill it in.
 
@@ -327,55 +328,56 @@ Passengers with no recorded age survived approximately `{python} age_recorded_su
 We now look at each feature on its own against survival. The saved figures below were generated by the EDA script; the dashed lines in its bar charts mark the overall survival rate.
 
 ### Sex and passenger class
-![Figure 4. Survival rate by sex, passenger class, and both together.](../results/figures/figure_04_sex_and_class.png)
 
-Sex is the strongest single signal in the data. In the training data `{python} sex_survival_text['female']` of women survived compared with `{python} sex_survival_text['male']` of men. Survival also falls steadily with passenger class, from `{python} class_survival_text[1]` in first class to `{python} class_survival_text[2]` in second and `{python} class_survival_text[3]` in third. Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
+![Survival rate by sex, passenger class, and both together.](../results/figures/figure_04_sex_and_class.png){#fig-sex-class}
 
-The combined sex-and-class plot shows that the two effects interact. Almost all women in first class (`{python} sex_class_survival_text.loc[('female', 1)]`) and second class (`{python} sex_class_survival_text.loc[('female', 2)]`) survived, compared with `{python} sex_class_survival_text.loc[('female', 3)]` of women in third class. Men in every class did poorly, from `{python} sex_class_survival_text.loc[('male', 1)]` in first class down to `{python} sex_class_survival_text.loc[('male', 3)]` in third. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
+As shown in @fig-sex-class, sex is the strongest single signal in the data. In the training data `{python} sex_survival_text['female']` of women survived compared with `{python} sex_survival_text['male']` of men. Survival also falls steadily with passenger class, from `{python} class_survival_text[1]` in first class to `{python} class_survival_text[2]` in second and `{python} class_survival_text[3]` in third. Both patterns match historical accounts of the sinking, where women were prioritised for lifeboats and survival declined with social class [@hall1986; @elinder2012].
+
+The combined sex-and-class plot in @fig-sex-class shows that the two effects interact. Almost all women in first class (`{python} sex_class_survival_text.loc[('female', 1)]`) and second class (`{python} sex_class_survival_text.loc[('female', 2)]`) survived, compared with `{python} sex_class_survival_text.loc[('female', 3)]` of women in third class. Men in every class did poorly, from `{python} sex_class_survival_text.loc[('male', 1)]` in first class down to `{python} sex_class_survival_text.loc[('male', 3)]` in third. A model that can capture interactions, or that includes both features, should do much better than one that uses either alone.
 
 **Include in the model?** Yes, both sex and passenger class.
 
 ### Age
 
-![Figure 5. Age distribution of survivors and non-survivors, and survival rate by age group. Only passengers with a recorded age are shown.](../results/figures/figure_05_age_analysis.png)
+![Age distribution of survivors and non-survivors, and survival rate by age group. Only passengers with a recorded age are shown.](../results/figures/figure_05_age_analysis.png){#fig-age}
 
-The age distributions of survivors and non-survivors overlap heavily, but survivors have a clear extra bump of very young children. By group, `{python} age_survival_text['0-12']` of children aged 12 or under survived, compared with `{python} age_survival_text['19-35']` of passengers aged 19 to 35 and only `{python} age_survival_text['61+']` of those aged 61 or over. Survival rates between ages 19 and 60 ranged from `{python} adult_min_survival_text` to `{python} adult_max_survival_text`, so the age effect is most pronounced in the youngest and oldest groups, which are small (`{python} age_counts['0-12']` and `{python} age_counts['61+']` passengers). A pattern like this shows up only weakly in a single correlation number.
+The age distributions of survivors and non-survivors in @fig-age overlap heavily, but survivors have a clear extra bump of very young children. By group, `{python} age_survival_text['0-12']` of children aged 12 or under survived, compared with `{python} age_survival_text['19-35']` of passengers aged 19 to 35 and only `{python} age_survival_text['61+']` of those aged 61 or over. Survival rates between ages 19 and 60 ranged from `{python} adult_min_survival_text` to `{python} adult_max_survival_text`, so the age effect is most pronounced in the youngest and oldest groups, which are small (`{python} age_counts['0-12']` and `{python} age_counts['61+']` passengers). A pattern like this shows up only weakly in a single correlation number.
 
-**Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in Figure 5 is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the `{python} train_missing_text['Age']` of passengers with no age.
+**Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in @fig-age is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the `{python} train_missing_text['Age']` of passengers with no age.
 
 An exploratory comparison also considered continuous, quadratic, age-group, and cubic-spline representations of age. Under the same five-fold procedure, age groups and splines did not improve mean cross-validation accuracy; the cubic-spline variant also produced the same held-out accuracy and F1 score as continuous age. We therefore keep the simpler continuous representation in the reported model; the title features add a simple way to distinguish several age-related groups, especially young boys.
 
 ### Fare
 
-![Figure 6. Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class.](../results/figures/figure_06_fare_analysis.png)
+![Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class.](../results/figures/figure_06_fare_analysis.png){#fig-fare}
 
-Fares are extremely right-skewed (skewness of about `{python} fare_skew_text`), with a maximum of `{python} max_fare_text` pounds and `{python} n_zero_fares` passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value. Survivors paid more: the median fare was `{python} median_fare_text[1]` pounds for survivors and `{python} median_fare_text[0]` pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class.
+Fares are extremely right-skewed (skewness of about `{python} fare_skew_text`), with a maximum of `{python} max_fare_text` pounds and `{python} n_zero_fares` passengers who paid nothing, so we work with the logarithm of one plus the fare instead of the raw value (@fig-fare). Survivors paid more: the median fare was `{python} median_fare_text[1]` pounds for survivors and `{python} median_fare_text[0]` pounds for non-survivors. Part of that is simply passenger class, because fare and class are strongly linked, but within first class survivors generally paid more, while fare distributions overlap considerably within second and third class.
 
 **Include in the model?**  We retain fare in its log form as a candidate feature. It overlaps with passenger class, which we take into account in the feature selection below. However, fare was not among the five predictors selected from the development set.
 
 ### Family on board
 
-![Figure 7. Survival rate by family size and by whether the passenger travelled alone.](../results/figures/figure_07_family_analysis.png)
+![Survival rate by family size and by whether the passenger travelled alone.](../results/figures/figure_07_family_analysis.png){#fig-family}
 
-We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). Survival is not a straight-line function of family size. People travelling alone survived approximately `{python} family_survival_text['1']` of the time, small families of two to four did best (`{python} family_survival_text['2']`, `{python} family_survival_text['3']`, and `{python} family_survival_text['4']`), and large families of five or more did worst, with only `{python} family_survival_text['5+']` surviving. Collapsing this into "alone versus with family" keeps the main contrast, `{python} alone_survival_text[True]` versus `{python} alone_survival_text[False]`, in a single clean feature.
+We combined the number of siblings or spouses and the number of parents or children into a single family size (the passenger plus these relatives). As shown in @fig-family, survival is not a straight-line function of family size. People travelling alone survived approximately `{python} family_survival_text['1']` of the time, small families of two to four did best (`{python} family_survival_text['2']`, `{python} family_survival_text['3']`, and `{python} family_survival_text['4']`), and large families of five or more did worst, with only `{python} family_survival_text['5+']` surviving. Collapsing this into "alone versus with family" keeps the main contrast, `{python} alone_survival_text[True]` versus `{python} alone_survival_text[False]`, in a single clean feature.
 
 **Include in the model?** We retain the travelling-alone indicator and the number of parents and children aboard, which were selected among the five predictors from the development set. The number of siblings and spouses was not selected, while family size remains an optional predictor.
 
 ### Port of boarding
 
-![Figure 8. Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. Passengers with no recorded port (n = `{python} train_missing_count['Embarked']`) are left out.](../results/figures/figure_08_port_analysis.png)
+![Survival rate by port of boarding and the mix of passenger classes among passengers boarding at each port. Passengers with no recorded port (n = `{python} train_missing_count['Embarked']`) are left out.](../results/figures/figure_08_port_analysis.png){#fig-port}
 
-Passengers who boarded at Cherbourg survived more often (approximately `{python} port_survival_text['C']`) than those from Queenstown (`{python} port_survival_text['Q']`) or Southampton (`{python} port_survival_text['S']`). A substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
+@fig-port shows that passengers who boarded at Cherbourg survived more often (approximately `{python} port_survival_text['C']`) than those from Queenstown (`{python} port_survival_text['Q']`) or Southampton (`{python} port_survival_text['S']`). A substantially higher proportion of Cherbourg passengers travelled first class than those boarding at Southampton. The port effect may therefore partly reflect differences in passenger class.
 
 **Include in the model?**  Although boarding at Cherbourg partly overlaps with passenger class, it was selected among the five predictors from the development set.
 
 ### Title and cabin
 
-![Figure 9. Survival rate by title, and by passenger class and whether a cabin was recorded.](../results/figures/figure_09_title_and_cabin.png)
+![Survival rate by title, and by passenger class and whether a cabin was recorded.](../results/figures/figure_09_title_and_cabin.png){#fig-title-cabin}
 
-Titles pack sex, age and marital status into one feature: "Master" (young boys) survived `{python} title_survival_text['Master']` of the time, while men titled "Mr" survived only `{python} title_survival_text['Mr']`, and "Miss" and "Mrs" survived `{python} title_survival_text['Miss']` and `{python} title_survival_text['Mrs']`. This is mostly the sex effect again, with the useful extra detail that boys fared far better than men.
+As shown in @fig-title-cabin, titles pack sex, age and marital status into one feature: "Master" (young boys) survived `{python} title_survival_text['Master']` of the time, while men titled "Mr" survived only `{python} title_survival_text['Mr']`, and "Miss" and "Mrs" survived `{python} title_survival_text['Miss']` and `{python} title_survival_text['Mrs']`. This is mostly the sex effect again, with the useful extra detail that boys fared far better than men.
 
-Having a cabin recorded is associated with higher survival rates in every passenger class. However, these subgroup comparisons should be interpreted cautiously because some groups may contain relatively few passengers. A possible explanation is that cabin numbers were more likely to be recorded for people who survived to be interviewed, but these data cannot test that. Because most cabin information is missing and a recorded cabin is closely tied to first class, we treat it with care.
+Having a cabin recorded is associated with higher survival rates in every passenger class (@fig-title-cabin). However, these subgroup comparisons should be interpreted cautiously because some groups may contain relatively few passengers. A possible explanation is that cabin numbers were more likely to be recorded for people who survived to be interviewed, but these data cannot test that. Because most cabin information is missing and a recorded cabin is closely tied to first class, we treat it with care.
 
 **Include in the model?** Title overlaps almost completely with sex, so we keep it in the processed data for later experiments but do not select it. The cabin-recorded flag is kept only if it adds something beyond passenger class, which we test in the correlation analysis.
 
@@ -385,35 +387,35 @@ The passenger identifier is only a row number and cannot help predict survival. 
 
 ## Transforming the data for modelling
 
-The cleaning and validation script prepares the model-ready datasets and saves its imputation summaries. The tables below show those saved outputs. During cross-validation, imputation values are learned separately within each training fold and then applied to its validation fold. We deliberately do not scale the numeric columns here. Scaling is performed inside the modelling pipeline, so its means and standard deviations are also learned separately within each training fold.
+The cleaning and validation script prepares the model-ready datasets and saves its imputation summaries. @tbl-imputation-age, @tbl-imputation-fare, and @tbl-imputation-embarked show the saved values learned from the development training set for age, fare, and port of boarding. During cross-validation, imputation values are learned separately within each training fold and then applied to its validation fold. We deliberately do not scale the numeric columns here. Scaling is performed inside the modelling pipeline, so its means and standard deviations are also learned separately within each training fold.
 
 ```{python}
-#| label: learn-imputation
+#| label: tbl-imputation-age
+#| tbl-cap: "Median ages by passenger title learned from the development training set for age imputation."
 pd.read_csv(ROOT / "results" / "tables" / "imputation_age_by_title.csv")
 ```
 
 ```{python}
-#| label: imputation-fare
+#| label: tbl-imputation-fare
+#| tbl-cap: "Median fares by passenger class learned from the development training set for fare imputation."
 pd.read_csv(ROOT / "results" / "tables" / "imputation_fare_by_class.csv")
 ```
 
 ```{python}
-#| label: imputation-embarked
+#| label: tbl-imputation-embarked
+#| tbl-cap: "Most common port of boarding learned from the development training set for port imputation."
 pd.read_csv(ROOT / "results" / "tables" / "imputation_embarked_mode.csv")
 ```
 
-*Table 4. Values learned from the training set to fill in missing ages (by title), fares (by passenger class), and ports of boarding.*
-
-The processed-data type summary is also saved by the EDA script:
+@tbl-processed-feature-types summarizes the data types of the `{python} n_model_features` candidate modelling columns after preprocessing:
 
 ```{python}
-#| label: processed-feature-types
+#| label: tbl-processed-feature-types
+#| tbl-cap: "Data types of the candidate modelling columns after preprocessing."
 pd.read_csv(ROOT / "results" / "tables" / "processed_feature_types.csv")
 ```
 
-*Table 5. Data types of the modelling columns after the transformations. `{python} n_model_features` columns are numeric.*
-
-`{python} n_model_features` candidate modelling columns are saved in the processed datasets, with missing values handled by the cleaning script.
+All `{python} n_model_features` candidate modelling columns saved in the processed datasets are numeric, with missing values handled by the cleaning script.
 
 ## Which features relate most strongly to survival?
 
@@ -423,44 +425,45 @@ The correlation matrix and feature rankings below describe relationships in the 
 
 ### Correlation matrix
 
-![Figure 10. Correlation matrix of survival and the candidate features in the training set. Red means a positive correlation and blue a negative one. Fare is shown on the log scale.](../results/figures/figure_10_correlation_heatmap.png)
+![Correlation matrix of survival and the candidate features in the training set. Red means a positive correlation and blue a negative one. Fare is shown on the log scale.](../results/figures/figure_10_correlation_heatmap.png){#fig-correlation}
 
-The first column of the heatmap shows how each feature relates to survival, and the rest shows how the features relate to each other. Three things stand out.
+The first column of the heatmap in @fig-correlation shows how each feature relates to survival, and the rest shows how the features relate to each other. Three things stand out.
 
 First, the strongest links with survival are being female (`{python} corr_text('Sex_female', 'Survived')`), having the title "Mr" (`{python} corr_text('Title_Mr', 'Survived')`), travelling in a lower class, meaning a higher class number (`{python} corr_text('Pclass', 'Survived')`), and the log fare (`{python} corr_text('FareLog', 'Survived')`). Second, several features are close to duplicates of each other. Being female and having the title "Mr" are almost mirror images (`{python} corr_text('Sex_female', 'Title_Mr')`), boarding at Cherbourg and Southampton are nearly opposite (`{python} corr_text('Embarked_C', 'Embarked_S')`), a recorded cabin follows passenger class (`{python} corr_text('HasCabin', 'Pclass')`), and family size follows the alone flag (`{python} corr_text('FamilySize', 'IsAlone')`). Third, passenger class and the log fare are also related (`{python} corr_text('Pclass', 'FareLog')`), so they partly carry the same information.
 
 ### Ranking the features
 
-Correlation only picks up straight-line relationships, so we also compute the mutual information between each feature and survival, which can detect any kind of dependence. It acts as a second opinion, particularly for age, where the effect is not linear.
+Correlation only picks up straight-line relationships, so we also compute the mutual information between each feature and survival (@tbl-mutual-info and @fig-feature-ranking), which can detect any kind of dependence. It acts as a second opinion, particularly for age, where the effect is not linear.
 
 ```{python}
-#| label: mutual-information-ranking
+#| label: tbl-mutual-info
+#| tbl-cap: "Mutual-information ranking of the candidate features saved by the EDA script."
 pd.read_csv(ROOT / "results" / "tables" / "mutual_information_ranking.csv")
 ```
 
-*Table 6. Mutual-information ranking of the candidate features saved by the EDA script.*
+![Features ranked by correlation and mutual information with survival. Selected features are highlighted.](../results/figures/figure_11_feature_ranking.png){#fig-feature-ranking}
 
-
-![Figure 11. Features ranked by correlation and mutual information with survival. Selected features are highlighted.](../results/figures/figure_11_feature_ranking.png)
+@tbl-feature-selection lists each candidate feature's correlation with survival along with the correlation-based selection decision.
 
 ```{python}
-#| label: selection-table
+#| label: tbl-feature-selection
+#| tbl-cap: "Selection of the five features most strongly correlated with survival, skipping near-duplicates of features already chosen."
 pd.read_csv(ROOT / "results" / "tables" / "feature_selection.csv")
 ```
 
-*Table 7. Selection of the five features most strongly correlated with survival, skipping near-duplicates of features already chosen.*
+As summarized in @tbl-feature-selection, the five features we select are sex, passenger class, travelling alone, boarding at Cherbourg, and the number of parents and children aboard. They come from walking down the correlation ranking and skipping any feature that nearly repeats one already chosen. The "cabin recorded" flag is correlated with survival (`{python} corr_text('HasCabin', 'Survived')`) but is skipped because it is strongly associated with passenger class (`{python} corr_text('HasCabin', 'Pclass')`), and most cabin values are missing. The title columns are left out of the ranking because they mostly restate sex (`{python} corr_text('Sex_female', 'Title_Mr')` with the title "Mr"), even though their raw correlations are as high as the top feature. The raw fare is replaced by the log fare, which remains a candidate but was not among the five selected features.
 
-The five features we select are sex, passenger class, travelling alone, boarding at Cherbourg, and the number of parents and children aboard. They come from walking down the correlation ranking and skipping any feature that nearly repeats one already chosen. The "cabin recorded" flag is correlated with survival (`{python} corr_text('HasCabin', 'Survived')`) but is skipped because it is strongly associated with passenger class (`{python} corr_text('HasCabin', 'Pclass')`), and most cabin values are missing. The title columns are left out of the ranking because they mostly restate sex (`{python} corr_text('Sex_female', 'Title_Mr')` with the title "Mr"), even though their raw correlations are as high as the top feature. The raw fare is replaced by the log fare, which remains a candidate but was not among the five selected features.
+Two caveats matter. The log fare is strongly correlated with passenger class (`{python} corr_text('FareLog', 'Pclass')`), close to our 0.70 cut-off for redundancy, so these two features overlap noticeably. Log fare was not selected among the five development-set predictors. Boarding at Cherbourg has a relatively weak correlation with survival (`{python} corr_text('Embarked_C', 'Survived')`) and partly reflects passenger class, as seen in @fig-port. The number of parents and children aboard was selected despite its modest correlation with survival (`{python} corr_text('Parch', 'Survived')`).
 
-Two caveats matter. The log fare is strongly correlated with passenger class (`{python} corr_text('FareLog', 'Pclass')`), close to our 0.70 cut-off for redundancy, so these two features overlap noticeably. Log fare was not selected among the five development-set predictors. Boarding at Cherbourg has a relatively weak correlation with survival (`{python} corr_text('Embarked_C', 'Survived')`) and partly reflects passenger class, as seen in Figure 8. The number of parents and children aboard was selected despite its modest correlation with survival (`{python} corr_text('Parch', 'Survived')`).
-
-The mutual information ranking agrees that sex, title and fare are the most informative. It scores travelling alone (approximately `{python} mi_text['IsAlone']`), parents/children (approximately `{python} mi_text['Parch']`) and boarding at Cherbourg (approximately `{python} mi_text['Embarked_C']`) much lower, although these features were selected by the correlation-based method. Age scores around `{python} mi_text['Age']` despite its weak linear correlation with survival (`{python} corr_text('Age', 'Survived')`), consistent with the age-group pattern in Figure 5. Family size is a similar case: its correlation with survival is close to zero (`{python} corr_text('FamilySize', 'Survived')`), yet its mutual information (approximately `{python} mi_text['FamilySize']`) is higher than that of travelling alone, which fits the non-linear pattern in Figure 7. We keep age and family size in the processed data as optional features, although they are not among the five selected by correlation.
+The mutual information ranking in @tbl-mutual-info agrees that sex, title and fare are the most informative. It scores travelling alone (approximately `{python} mi_text['IsAlone']`), parents/children (approximately `{python} mi_text['Parch']`) and boarding at Cherbourg (approximately `{python} mi_text['Embarked_C']`) much lower, although these features were selected by the correlation-based method. Age scores around `{python} mi_text['Age']` despite its weak linear correlation with survival (`{python} corr_text('Age', 'Survived')`), consistent with the age-group pattern in @fig-age. Family size is a similar case: its correlation with survival is close to zero (`{python} corr_text('FamilySize', 'Survived')`), yet its mutual information (approximately `{python} mi_text['FamilySize']`) is higher than that of travelling alone, which fits the non-linear pattern in @fig-family. We keep age and family size in the processed data as optional features, although they are not among the five selected by correlation.
 
 ## Summary of the exploratory analysis
 
+@tbl-eda-summary summarizes our modelling decision for each feature based on the exploratory analysis.
+
 | Feature | Decision | Main reason |
 |:--|:--|:--|
-| Sex | Include | Strongest single signal (see Figure 4). |
+| Sex | Include | Strongest single signal (see @fig-sex-class). |
 | Passenger class | Include | Survival falls steadily from first to third class and interacts with sex. |
 | Fare (log) | Not selected | Survivors paid more, and the log scale reduces extreme skew. However, fare was not among the five features selected from the development set. |
 | Travelling alone | Include | People travelling alone survived much less often than those with family. |
@@ -473,24 +476,23 @@ The mutual information ranking agrees that sex, title and fare are the most info
 | Family size | Optional | No linear link, but a non-linear pattern; the alone flag is the simpler version. |
 | Passenger ID, name, ticket | Drop | Identifiers, or only useful through the title. |
 
-*Summary of our decision for each feature.*
+: Summary of the exploratory analysis decision for each feature. {#tbl-eda-summary}
 
 In short, a passenger's chance of survival depended most on being a woman, travelling in a higher class and having paid a higher fare, with smaller contributions from travelling with family and from the port of boarding. About a fifth of the ages and most of the cabins were missing, and the missing values were themselves linked to survival. These findings describe associations in this one historical dataset; they do not show that any single factor caused a passenger to survive.
 
-Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in Figure 4, and a feature that is weak on its own may still help a model. Second, our development set contains only `{python} n_development` passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
+Two limitations apply to the conclusions above. First, correlation and mutual information look at one feature at a time, so they can miss combinations such as the sex-by-class interaction in @fig-sex-class, and a feature that is weak on its own may still help a model. Second, our development set contains only `{python} n_development` passengers, so small groups (for example older passengers or the rare titles) give noisy rates, and our selected features should be treated as a starting point that the model comparison can confirm or revise.
 
 # Predictive modelling with logistic regression
 
 The model was fit and evaluated by the project script. During five-fold stratified cross-validation, imputation values, scaling parameters, and the five core feature selections were learned separately within each training fold. The extended model also included age, family size, passenger-title indicators, and the sex-by-class interaction.
 
-The saved cross-validation results compare a majority-class baseline with the five-feature and extended logistic regression models.
+@tbl-cv-metrics compares a majority-class baseline with the five-feature and extended logistic regression models using the saved cross-validation results.
 
 ```{python}
-#| label: model-comparison
+#| label: tbl-cv-metrics
+#| tbl-cap: "Saved five-fold cross-validation metrics for the baseline, five-feature, and extended logistic regression models."
 pd.read_csv(ROOT / "results" / "tables" / "cross_validation_metrics.csv").round(3)
 ```
-
-*Table 8. Saved five-fold cross-validation metrics for the baseline, five-feature, and extended logistic regression models.*
 
 The five-feature model achieved a mean cross-validation accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`), an increase of `{python} accuracy_gain_text` percentage points over the five-feature model. The saved fold-level results are available in `results/tables/cross_validation_fold_metrics.csv`.
 
@@ -498,40 +500,38 @@ This mean improvement was not equally stable across folds. The selected model ha
 
 ## Diagnostic evaluation and feature weights
 
-The following figure displays the saved out-of-fold confusion matrix and ROC curve for the extended model.
+@fig-oof-diagnostics displays the saved out-of-fold confusion matrix and ROC curve for the extended model.
 
-![Figure 12. Saved out-of-fold confusion matrix and ROC curve for the extended logistic regression model.](../results/figures/out_of_fold_diagnostics.png)
+![Saved out-of-fold confusion matrix and ROC curve for the extended logistic regression model.](../results/figures/out_of_fold_diagnostics.png){#fig-oof-diagnostics}
 
 The chart uses one out-of-fold prediction for each of the `{python} n_development` development passengers. Its confusion matrix contains `{python} oof_tn` true negatives, `{python} oof_fp` false positives, `{python} oof_fn` false negatives, and `{python} oof_tp` true positives.
 
-The coefficient plot is also loaded from the saved model outputs:
+@fig-model-coefficients shows the standardized logistic regression coefficients loaded from the saved model outputs:
 
-![Figure 13. Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png)
+![Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png){#fig-model-coefficients}
 
-**How to read Figure 13.** Each bar shows how much one feature pushes the model's prediction toward survival or away from it, while the other features are held fixed. Blue bars (to the right of zero) mean a higher chance of survival, orange bars (to the left) mean a lower chance, and longer bars mean a stronger push. The three longest bars are `{python} top3_text`. In plain terms, the model predicts that women, and passengers with the titles Miss, Mrs, and Master (a title for young boys), were more likely to survive, while passengers in lower classes (a higher class number), larger families, and older passengers were less likely to survive. The female by class bar means the advantage of being female was smaller in the lower classes. The bars are on the log-odds scale, so they show direction and relative size, not exact probabilities.
+**How to read @fig-model-coefficients.** Each bar shows how much one feature pushes the model's prediction toward survival or away from it, while the other features are held fixed. Blue bars (to the right of zero) mean a higher chance of survival, orange bars (to the left) mean a lower chance, and longer bars mean a stronger push. The three longest bars are `{python} top3_text`. In plain terms, the model predicts that women, and passengers with the titles Miss, Mrs, and Master (a title for young boys), were more likely to survive, while passengers in lower classes (a higher class number), larger families, and older passengers were less likely to survive. The female by class bar means the advantage of being female was smaller in the lower classes. The bars are on the log-odds scale, so they show direction and relative size, not exact probabilities.
 
 Several predictors contain overlapping information, such as sex and title, or family size and travelling alone. This overlap can make individual coefficients sensitive to the other predictors included in the model. The sex-by-class interaction also means that the association between sex and survival depends on passenger class. These coefficients should therefore be interpreted together, not as separate causal effects.
 
-The final model was fitted on all `{python} n_development` development passengers and evaluated once on the separate `{python} n_heldout`-passenger holdout. The held-out metrics and confusion matrix below are read from the saved evaluation outputs.
+The final model was fitted on all `{python} n_development` development passengers and evaluated once on the separate `{python} n_heldout`-passenger holdout. @tbl-heldout-metrics and @tbl-heldout-cm present the held-out evaluation metrics and confusion matrix read from the saved evaluation outputs.
 
 ```{python}
-#| label: heldout-metrics
+#| label: tbl-heldout-metrics
+#| tbl-cap: "Saved evaluation metrics for the held-out test data."
 pd.read_csv(ROOT / "results" / "tables" / "heldout_metrics.csv").round(3)
 ```
 
-*Table 9. Saved evaluation metrics for the held-out data.*
-
 ```{python}
-#| label: heldout-confusion-matrix
+#| label: tbl-heldout-cm
+#| tbl-cap: "Confusion matrix for the held-out test data."
 pd.read_csv(
     ROOT / "results" / "tables" / "heldout_confusion_matrix.csv",
     index_col=0,
 )
 ```
 
-*Table 10. Confusion matrix for the held-out data (`{python} heldout_tn` true negatives, `{python} heldout_fp` false positives, `{python} heldout_fn` false negatives, and `{python} heldout_tp` true positives).*
-
-The model achieved `{python} heldout_accuracy_text` held-out accuracy and an F1 score of `{python} heldout_f1_text`. Predictions for Kaggle's `{python} n_unlabelled` unlabelled test passengers were saved separately and were not used to calculate these performance metrics.
+The held-out confusion matrix in @tbl-heldout-cm contains `{python} heldout_tn` true negatives, `{python} heldout_fp` false positives, `{python} heldout_fn` false negatives, and `{python} heldout_tp` true positives. Overall, the model achieved `{python} heldout_accuracy_text` held-out accuracy and an F1 score of `{python} heldout_f1_text` (@tbl-heldout-metrics). Predictions for Kaggle's `{python} n_unlabelled` unlabelled test passengers were saved separately and were not used to calculate these performance metrics.
 
 # Discussion and conclusions
 
