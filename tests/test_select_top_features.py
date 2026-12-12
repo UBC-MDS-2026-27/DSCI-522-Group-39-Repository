@@ -42,9 +42,7 @@ def test_negative_correlation_ranks_by_absolute_value(corr):
 
 def test_labels_change_display_names_but_not_selected(corr):
     labels = {"a": "Alpha", "b": "Beta"}
-    selected, decisions = select_top_features(
-        corr, "y", ["a", "b"], labels=labels
-    )
+    selected, decisions = select_top_features(corr, "y", ["a", "b"], labels=labels)
     assert selected == ["a"]
     assert list(decisions["Feature"]) == ["Alpha", "Beta"]
     assert "near-duplicate of alpha" in decisions["Reason"].iloc[1]
