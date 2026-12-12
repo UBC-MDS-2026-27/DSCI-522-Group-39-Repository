@@ -15,6 +15,13 @@ When creating an issue, explain the problem or proposed improvement and why it m
 
 Minor documentation corrections may be proposed directly through a pull request.
 
+## Getting Help
+
+Our group does not have a shared email address. For questions about using or contributing to the project, or to ask for support, please use one of these channels:
+
+- Open a [GitHub Issue](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues) (preferred, so the answer is visible to everyone).
+- Send a direct message to any Group 39 member on the DSCI 522 course Slack: Tahir Hussain, Jaylon Huang, Rakshit Kapoor, or Teeba Obaid.
+
 ## Reproducing the Project Environment
 
 This project runs in a Docker container so all contributors share the exact same Python, `uv`, and Quarto environment.
