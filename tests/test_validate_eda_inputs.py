@@ -66,7 +66,9 @@ def test_labelled_test_data_is_rejected(frames):
 def test_missing_processed_feature_is_rejected(frames):
     train, test, processed = frames
     with pytest.raises(ValueError, match="Processed training data is missing"):
-        validate_eda_inputs(train, test, processed.drop(columns=["Fare"]), RAW, FEATURES)
+        validate_eda_inputs(
+            train, test, processed.drop(columns=["Fare"]), RAW, FEATURES
+        )
 
 
 def test_non_dataframe_raises_type_error(frames):

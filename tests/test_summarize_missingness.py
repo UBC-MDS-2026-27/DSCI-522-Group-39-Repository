@@ -20,8 +20,14 @@ def train():
 
 @pytest.fixture
 def test_df():
-    return pd.DataFrame({"age": [1, 2, np.nan, 4], "cabin": [np.nan, 1, 1, 1],
-                         "fare": [1, 2, 3, 4], "extra": [np.nan] * 4})
+    return pd.DataFrame(
+        {
+            "age": [1, 2, np.nan, 4],
+            "cabin": [np.nan, 1, 1, 1],
+            "fare": [1, 2, 3, 4],
+            "extra": [np.nan] * 4,
+        }
+    )
 
 
 def test_counts_and_percentages_are_correct(train, test_df):

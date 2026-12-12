@@ -73,11 +73,16 @@ $(PREPROCESS_OUTPUTS) &: $(RAW_DATA) scripts/clean_validate_split.py pyproject.t
 		--seed 522
 
 # Generate exploratory figures, summary tables, and selected features.
+# Reruns when the data, the EDA script, or any of its src/ helpers change.
 $(EDA_OUTPUTS) &: \
 	data/processed/train_split.csv \
 	data/processed/train_processed.csv \
 	data/raw/test.csv \
 	scripts/eda.py \
+	src/select_top_features.py \
+	src/summarize_missingness.py \
+	src/summarize_survival.py \
+	src/validate_eda_inputs.py \
 	pyproject.toml \
 	uv.lock
 	uv run python scripts/eda.py \
@@ -117,8 +122,11 @@ $(REPORT_OUTPUT): $(REPORT_INPUTS)
 	uv run quarto render
 
 # Publish the rendered report without modifying the rest of docs/.
+# Creates docs/ and docs/.nojekyll (needed by GitHub Pages) if they are missing.
 docs/index.html: $(REPORT_OUTPUT)
+	mkdir -p docs
 	cp $(REPORT_OUTPUT) $@
+	touch docs/.nojekyll
 
 # Remove generated outputs while preserving docs/ and data/raw/.
 clean:
