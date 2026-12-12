@@ -1,8 +1,6 @@
 # Milestone 4 Changelog
 
-This shared file records responses to peer-review and TA feedback. Each reviewer section identifies the responsible teammate and feedback source. Each feedback item describes the change and links to supporting evidence.
-
-Team members should replace the placeholders in their sections with their reviewer’s feedback, their changes, and evidence links.
+This shared file records responses to peer-review and TA feedback. Each section identifies the responsible teammate and feedback source, describes the change, and links to supporting evidence.
 
 ## Peer review: @ArunarkSingh
 
@@ -87,23 +85,40 @@ Team members should replace the placeholders in their sections with their review
 
 ## Peer review: @Priyankasodhi
 
-**Responsible teammate:** Rakshit Kapoor
-**Feedback source:** [Original review](https://github.com/UBC-MDS-2026-27/data-analysis-review-2026/issues/27)
+**Responsible teammate:** Rakshit Kapoor  
+**Feedback source:** [Original review](https://github.com/UBC-MDS-2026-27/data-analysis-review-2026/issues/27#issuecomment-7534424874)
 
 ### Comment 1: Age and survival nonlinearity
 
 - **Feedback:** Consider modelling the nonlinear relationship between age and survival using age groups or spline terms.
 - **Change:** Compared continuous, quadratic, age-bin, and cubic-spline representations with the existing cross-validation procedure. The nonlinear representations did not improve mean CV accuracy or held-out performance; continuous age was retained, and the report now explains why and records the exploratory comparison.
-- **Evidence:** The QMD report in `analysis/titanic-survival-prediction.qmd`.
+- **Evidence:** [PR #95](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/95), commit [`4690bfb`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/4690bfb7d240f3e88c7380b568f874091cbfe72b) (`analysis/titanic-survival-prediction.qmd`).
 
 ### Comment 2: Cross-validation variability
 
 - **Feedback:** Discuss the extended model's higher cross-validation accuracy standard deviation and the fact that it did not outperform the five-feature model in every fold.
 - **Change:** Added the five-feature and extended accuracy standard deviations, named the lower-performing fold(s), and cautioned that the mean improvement may not be stable across partitions.
-- **Evidence:** The model-comparison and discussion sections of `analysis/titanic-survival-prediction.qmd`.
+- **Evidence:** [PR #95](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/95), commit [`4690bfb`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/4690bfb7d240f3e88c7380b568f874091cbfe72b) (`analysis/titanic-survival-prediction.qmd`).
 
 ### Comment 3: Validation-test assertions
 
 - **Feedback:** Strengthen negative validation tests by asserting the expected validation failure rather than only a non-zero exit code, and test unsupported file extensions.
 - **Change:** Added specific output assertions for raw-data validation failures and training-split validation failures, plus a direct unsupported-extension test using `load_csv_checked`.
-- **Evidence:** `tests/test_clean_validate_split.py`; the focused validation test file passes 13 tests.
+- **Evidence:** [PR #95](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/95), commit [`4690bfb`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/4690bfb7d240f3e88c7380b568f874091cbfe72b) (`tests/test_clean_validate_split.py`; all 13 validation tests pass).
+
+## TA feedback (Milestone 2)
+
+**Responsible teammate:** Jaylon Huang  
+**Feedback source:** Milestone 2 Gradescope TA rubric feedback
+
+### Comment 1: Table captions, numbering, and in-text references
+
+- **Feedback:** Not all tables had captions and table numbers referred to in-text.
+- **Change:** Converted all 14 tables and all 13 figures in `analysis/titanic-survival-prediction.qmd` to Quarto cross-references (`#tbl-...` / `#fig-...`) with descriptive captions and automatic numbering, added in-text `@tbl-...` / `@fig-...` references for every table and figure (including the previously unnumbered EDA summary table and split multi-table groups), hid all code in `_quarto.yml` (`echo: false`, removed `code-fold: true`), and republished `docs/index.html`.
+- **Evidence:** Commit [`e382417`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/e382417fd824baea269e9a4824ab9e9d2b443199). Verified zero unresolved cross-references, zero visible code blocks, and all 81 `pytest` tests passing.
+
+### Comment 2: Repository name relevance
+
+- **Feedback:** Repository name (`DSCI-522-Group-39-Repository`) is not relevant to the topic of the project.
+- **Change:** Retained the existing repository name rather than renaming it late in the term so previously submitted peer-review links, Gradescope release URLs, GitHub Pages paths, and the automated Docker Hub image name (`tahir1710/dsci-522-group-39-repository` derived from `github.event.repository.name`) remain intact without risking broken links or CI image mismatches.
+- **Evidence:** Documented team decision in [Issue #67](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/67).
