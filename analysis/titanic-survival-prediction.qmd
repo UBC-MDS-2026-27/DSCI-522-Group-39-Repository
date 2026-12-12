@@ -1,6 +1,14 @@
 ---
 title: "Predicting Titanic Passenger Survival"
-author: "Tahir Hussain, Jaylon Huang, Rakshit Kapoor, and Teeba Obaid"
+author:
+  - name: Tahir Hussain Tahir Hussain
+    affiliation: Master of Data Science, University of British Columbia
+  - name: Jaylon Huang
+    affiliation: Master of Data Science, University of British Columbia
+  - name: Rakshit Kapoor
+    affiliation: Master of Data Science, University of British Columbia
+  - name: Teeba Obaid
+    affiliation: Master of Data Science, University of British Columbia
 jupyter: python3
 bibliography: references.bib
 format:
@@ -62,6 +70,12 @@ selected_f1_text = f"{selected_model['CV F1-score mean']:.3f}"
 selected_auc_text = f"{selected_model['CV ROC-AUC mean']:.3f}"
 extended_f1_text = f"{extended_model['CV F1-score mean']:.3f}"
 extended_auc_text = f"{extended_model['CV ROC-AUC mean']:.3f}"
+
+coefs = pd.read_csv(TABLES / "model_coefficients.csv")
+top3 = coefs.reindex(
+    coefs["Coefficient"].abs().sort_values(ascending=False).index
+).head(3)
+top3_text = ", ".join(top3["Label"].str.lower())
 
 accuracy_gain = 100 * (
     extended_model["CV Accuracy mean"] - selected_model["CV Accuracy mean"]
@@ -206,6 +220,8 @@ This report investigates how accurately passenger survival on the RMS *Titanic* 
 The sinking of the RMS *Titanic* on April 15, 1912 remains one of the best-documented maritime disasters in modern history. Historical and sociological studies have shown that survival was strongly shaped by evacuation norms ("women and children first") and differences in social class [@hall1986; @elinder2012].
 
 In this project, we ask a predictive research question: **how accurately can a passenger's survival on the Titanic be predicted from demographic and ticket information available prior to departure, and does adding domain-informed optional features and interactions improve upon our core correlation-selected predictors?** Using the Kaggle Titanic dataset [@cukierski2012], we first conduct an exploratory data analysis on the development set and save the cleaned datasets to the processed data folder. We then build and evaluate a regularized logistic regression classification model using five-fold stratified cross-validation and an independent held-out test set.
+
+This question matters for two reasons. First, the Titanic is a well-documented case where survival depended on who a person was, not only on luck. Measuring how well simple passenger records predict survival, and which of them matter most, gives historians and social scientists a concrete way to check accounts of how class, sex, and age shaped who reached the lifeboats. Second, the dataset is small, clean, and widely used, so it is a good testbed for students and practitioners learning to build a transparent, reproducible classification workflow. The same approach (a simple, interpretable model checked with cross-validation and a held-out test set) applies to other settings where decision-makers need to understand which factors drive an outcome, such as planning evacuations and emergency response.
 
 # Exploratory data analysis
 
@@ -464,6 +480,8 @@ The chart uses one out-of-fold prediction for each of the `{python} n_developmen
 The coefficient plot is also loaded from the saved model outputs:
 
 ![Figure 13. Standardized logistic regression coefficients from the saved final extended model.](../results/figures/model_coefficients.png)
+
+**How to read Figure 13.** Each bar shows how much one feature pushes the model's prediction toward survival or away from it, while the other features are held fixed. Blue bars (to the right of zero) mean a higher chance of survival, orange bars (to the left) mean a lower chance, and longer bars mean a stronger push. The three longest bars are `{python} top3_text`. In plain terms, the model predicts that women, and passengers with the titles Miss, Mrs, and Master (a title for young boys), were more likely to survive, while passengers in lower classes (a higher class number), larger families, and older passengers were less likely to survive. The female by class bar means the advantage of being female was smaller in the lower classes. The bars are on the log-odds scale, so they show direction and relative size, not exact probabilities.
 
 Several predictors contain overlapping information, such as sex and title, or family size and travelling alone. This overlap can make individual coefficients sensitive to the other predictors included in the model. The sex-by-class interaction also means that the association between sex and survival depends on passenger class. These coefficients should therefore be interpreted together, not as separate causal effects.
 
