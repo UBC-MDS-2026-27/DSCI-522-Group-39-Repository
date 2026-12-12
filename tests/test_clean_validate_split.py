@@ -7,11 +7,13 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
+import click
 from click.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = runpy.run_path(str(ROOT / "scripts" / "clean_validate_split.py"))
 main = MODULE["main"]
+load_csv_checked = MODULE["load_csv_checked"]
 
 
 class CleanValidateSplitTests(unittest.TestCase):
@@ -45,6 +47,14 @@ class CleanValidateSplitTests(unittest.TestCase):
 
     def run_cli(self):
         return self.runner.invoke(main, self.base_args)
+
+    def assert_raw_validation_fails(self, result):
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("Raw data validation failed for raw_train", result.output)
+
+    def assert_training_validation_fails(self, result):
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("Training split validation failed", result.output)
 
     def test_valid_data_succeeds_and_writes_expected_outputs(self):
         result = self.run_cli()
@@ -80,30 +90,38 @@ class CleanValidateSplitTests(unittest.TestCase):
         ]:
             self.assertFalse((self.results_dir / "tables" / removed_table).exists())
 
-    def test_item01_bad_file_format_fails(self):
+    def test_item01_empty_file_fails(self):
         (self.raw_dir / "train.csv").write_text("")
         result = self.run_cli()
         self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("Input CSV file is empty", result.output)
+
+    def test_item01_unsupported_file_extension_fails(self):
+        unsupported = self.raw_dir / "train.txt"
+        unsupported.write_text("Survived\n1\n")
+
+        with self.assertRaisesRegex(click.ClickException, "expected a .csv file"):
+            load_csv_checked(unsupported)
 
     def test_item02_wrong_column_names_fails(self):
         bad = self.train_df.rename(columns={"Pclass": "TicketClass"})
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item03_empty_observation_fails(self):
         empty_row = pd.DataFrame([{col: np.nan for col in self.train_df.columns}])
         bad = pd.concat([self.train_df, empty_row], ignore_index=True)
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item04_excessive_missingness_fails(self):
         bad = self.train_df.copy()
         bad.loc[:300, "Age"] = np.nan  # > 25% missing Age
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item05_wrong_data_type_fails(self):
         bad = self.train_df.copy()
@@ -111,27 +129,27 @@ class CleanValidateSplitTests(unittest.TestCase):
         bad.loc[0, "Age"] = "twenty-two"
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item06_duplicate_observations_fails(self):
         bad = pd.concat([self.train_df, self.train_df.iloc[[0]]], ignore_index=True)
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item07_outlier_value_fails(self):
         bad = self.train_df.copy()
         bad.loc[0, "Age"] = 180.0
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item08_invalid_category_level_fails(self):
         bad = self.train_df.copy()
         bad.loc[0, "Sex"] = "unknown"
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_raw_validation_fails(result)
 
     def test_item09_skewed_target_distribution_fails(self):
         bad = self.train_df.copy()
@@ -139,21 +157,21 @@ class CleanValidateSplitTests(unittest.TestCase):
         bad.loc[:20, "Survived"] = 1  # ~2.4% survivors, below 25% threshold
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_training_validation_fails(result)
 
     def test_item10_anomalous_target_feature_correlation_fails(self):
         bad = self.train_df.copy()
         bad["Fare"] = bad["Survived"] * 100.0  # r = 1.0 with Survived
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_training_validation_fails(result)
 
     def test_item11_anomalous_feature_feature_correlation_fails(self):
         bad = self.train_df.copy()
         bad["Fare"] = bad["Pclass"] * 50.0  # r = 1.0 between Fare and Pclass
         bad.to_csv(self.raw_dir / "train.csv", index=False)
         result = self.run_cli()
-        self.assertNotEqual(result.exit_code, 0)
+        self.assert_training_validation_fails(result)
 
 
 if __name__ == "__main__":

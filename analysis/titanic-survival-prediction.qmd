@@ -48,6 +48,9 @@ TABLES = ROOT / "results" / "tables"
 cv_metrics = pd.read_csv(
     TABLES / "cross_validation_metrics.csv"
 ).set_index("Model")
+fold_metrics = pd.read_csv(
+    TABLES / "cross_validation_fold_metrics.csv"
+)
 
 heldout_metrics = pd.read_csv(
     TABLES / "heldout_metrics.csv"
@@ -70,6 +73,26 @@ selected_f1_text = f"{selected_model['CV F1-score mean']:.3f}"
 selected_auc_text = f"{selected_model['CV ROC-AUC mean']:.3f}"
 extended_f1_text = f"{extended_model['CV F1-score mean']:.3f}"
 extended_auc_text = f"{extended_model['CV ROC-AUC mean']:.3f}"
+selected_accuracy_sd_text = (
+    f"{selected_model['CV Accuracy SD'] * 100:.2f} percentage points"
+)
+extended_accuracy_sd_text = (
+    f"{extended_model['CV Accuracy SD'] * 100:.2f} percentage points"
+)
+
+selected_fold = fold_metrics.loc[
+    fold_metrics["Model"] == "Logistic regression (5 selected features)"
+].set_index("Fold")["Accuracy"]
+extended_fold = fold_metrics.loc[
+    fold_metrics["Model"]
+    == "Logistic regression (5 selected + optional & sex-by-class interaction)"
+].set_index("Fold")["Accuracy"]
+lower_extended_folds = [
+    str(int(fold))
+    for fold in extended_fold.index
+    if extended_fold.loc[fold] < selected_fold.loc[fold]
+]
+lower_extended_folds_text = " and ".join(lower_extended_folds)
 
 coefs = pd.read_csv(TABLES / "model_coefficients.csv")
 top3 = coefs.reindex(
@@ -320,6 +343,8 @@ The age distributions of survivors and non-survivors overlap heavily, but surviv
 
 **Include in the model?** Age is a weak feature overall, so it will not be among our top-correlated features, but the child effect in Figure 5 is real. We keep age in the processed data as an optional feature to test in flexible models. It needs imputation for the `{python} train_missing_text['Age']` of passengers with no age.
 
+An exploratory comparison also considered continuous, quadratic, age-group, and cubic-spline representations of age. Under the same five-fold procedure, age groups and splines did not improve mean cross-validation accuracy; the cubic-spline variant also produced the same held-out accuracy and F1 score as continuous age. We therefore keep the simpler continuous representation in the reported model; the title features add a simple way to distinguish several age-related groups, especially young boys.
+
 ### Fare
 
 ![Figure 6. Distribution of the log fare for survivors and non-survivors, and the log fare within each passenger class.](../results/figures/figure_06_fare_analysis.png)
@@ -469,6 +494,8 @@ pd.read_csv(ROOT / "results" / "tables" / "cross_validation_metrics.csv").round(
 
 The five-feature model achieved a mean cross-validation accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`), an increase of `{python} accuracy_gain_text` percentage points over the five-feature model. The saved fold-level results are available in `results/tables/cross_validation_fold_metrics.csv`.
 
+This mean improvement was not equally stable across folds. The selected model had an accuracy standard deviation of `{python} selected_accuracy_sd_text`, compared with `{python} extended_accuracy_sd_text` for the extended model. The extended model was less accurate than the five-feature model in fold(s) `{python} lower_extended_folds_text`. These results make the reported means the main estimate, but they also show why the additional flexibility should be interpreted cautiously rather than as a guaranteed improvement for every development sample.
+
 ## Diagnostic evaluation and feature weights
 
 The following figure displays the saved out-of-fold confusion matrix and ROC curve for the extended model.
@@ -508,7 +535,7 @@ The model achieved `{python} heldout_accuracy_text` held-out accuracy and an F1 
 
 # Discussion and conclusions
 
-Using five-fold stratified cross-validation on the `{python} n_development`-passenger development set, the five-feature logistic regression model achieved a mean accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the majority-class baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`). On the independent `{python} n_heldout`-passenger holdout, it achieved `{python} heldout_accuracy_text` accuracy and an F1 score of `{python} heldout_f1_text`. These results suggest that the extended model predicted survival more accurately in this evaluation, while the observed associations involving passenger sex and class remain consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
+Using five-fold stratified cross-validation on the `{python} n_development`-passenger development set, the five-feature logistic regression model achieved a mean accuracy of `{python} selected_accuracy_text` (F1 = `{python} selected_f1_text`; ROC-AUC = `{python} selected_auc_text`), compared with `{python} baseline_accuracy_text` for the majority-class baseline. The extended model achieved a mean accuracy of `{python} extended_accuracy_text` (F1 = `{python} extended_f1_text`; ROC-AUC = `{python} extended_auc_text`). It had greater fold-to-fold variability (`{python} extended_accuracy_sd_text` versus `{python} selected_accuracy_sd_text`) and did not outperform the five-feature model in fold(s) `{python} lower_extended_folds_text`. Repeated stratified cross-validation would provide a more stable estimate of this difference. On the independent `{python} n_heldout`-passenger holdout, it achieved `{python} heldout_accuracy_text` accuracy and an F1 score of `{python} heldout_f1_text`. These results suggest that the extended model predicted survival more accurately in this evaluation, while the observed associations involving passenger sex and class remain consistent with historical accounts of the evacuation [@hall1986; @elinder2012].
 
 Two main limitations apply to this analysis: (1) our findings describe statistical associations in a single 1912 dataset rather than causal effects, and missing values in age (`{python} train_missing_rounded_text['Age']`) and cabin (`{python} train_missing_rounded_text['Cabin']`) may not be missing completely at random; and (2) we evaluated default ridge regularization with a linear log-odds boundary, where out-of-fold recall on survivors (`{python} oof_recall_text`) remains lower than specificity on non-survivors (`{python} oof_specificity_text`). An additional limitation is that the held-out evaluation uses a single stratified split, so performance estimates may vary across different partitions of the data. Future work can explore hyperparameter tuning of the regularization strength, probability threshold adjustment, or non-linear classifiers.
 
