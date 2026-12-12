@@ -85,25 +85,25 @@ Team members should replace the placeholders in their sections with their review
 - **Change:** Added a "Getting Help" section to `CONTRIBUTING.md`. The group has no shared email, so it lists GitHub Issues and a direct message to any of the four Group 39 members on the DSCI 522 course Slack as the support channels.
 - **Evidence:** [Issue #93](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/93), commit [`093e794`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/pull/94/changes/093e7949c38b13fd2834fbe311e0b73093b3e08d).
 
-## Peer review: [Reviewer 4 username]
+## Peer review: @Priyankasodhi
 
-**Responsible teammate:** [Name]  
-**Feedback source:** [Add the original review link]
+**Responsible teammate:** Rakshit Kapoor
+**Feedback source:** [Original review](https://github.com/UBC-MDS-2026-27/data-analysis-review-2026/issues/27)
 
-### Comment 1: [Short title]
+### Comment 1: Age and survival nonlinearity
 
-- **Feedback:** [Describe the reviewer’s comment.]
-- **Change:** Pending.
-- **Evidence:** Pending.
+- **Feedback:** Consider modelling the nonlinear relationship between age and survival using age groups or spline terms.
+- **Change:** Compared continuous, quadratic, age-bin, and cubic-spline representations with the existing cross-validation procedure. The nonlinear representations did not improve mean CV accuracy or held-out performance; continuous age was retained, and the report now explains why and records the exploratory comparison.
+- **Evidence:** The QMD report in `analysis/titanic-survival-prediction.qmd`.
 
-### Comment 2: [Short title]
+### Comment 2: Cross-validation variability
 
-- **Feedback:** [Describe the reviewer’s comment.]
-- **Change:** Pending.
-- **Evidence:** Pending.
+- **Feedback:** Discuss the extended model's higher cross-validation accuracy standard deviation and the fact that it did not outperform the five-feature model in every fold.
+- **Change:** Added the five-feature and extended accuracy standard deviations, named the lower-performing fold(s), and cautioned that the mean improvement may not be stable across partitions.
+- **Evidence:** The model-comparison and discussion sections of `analysis/titanic-survival-prediction.qmd`.
 
-### Comment 3: [Short title]
+### Comment 3: Validation-test assertions
 
-- **Feedback:** [Describe the reviewer’s comment.]
-- **Change:** Pending.
-- **Evidence:** Pending.
+- **Feedback:** Strengthen negative validation tests by asserting the expected validation failure rather than only a non-zero exit code, and test unsupported file extensions.
+- **Change:** Added specific output assertions for raw-data validation failures and training-split validation failures, plus a direct unsupported-extension test using `load_csv_checked`.
+- **Evidence:** `tests/test_clean_validate_split.py`; the focused validation test file passes 13 tests.
