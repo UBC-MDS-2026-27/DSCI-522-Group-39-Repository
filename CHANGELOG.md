@@ -122,3 +122,26 @@ This shared file records responses to peer-review and TA feedback. Each section 
 - **Feedback:** Repository name (`DSCI-522-Group-39-Repository`) is not relevant to the topic of the project.
 - **Change:** Retained the existing repository name rather than renaming it late in the term so previously submitted peer-review links, Gradescope release URLs, GitHub Pages paths, and the automated Docker Hub image name (`tahir1710/dsci-522-group-39-repository` derived from `github.event.repository.name`) remain intact without risking broken links or CI image mismatches.
 - **Evidence:** Documented team decision in [Issue #67](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/issues/67).
+
+## TA feedback (Milestone 3)
+
+**Responsible teammate:** Jaylon Huang  
+**Feedback source:** Milestone 3 Gradescope TA rubric feedback
+
+### Comment 1: Input and output path CLI options used default values
+
+- **Feedback:** Input and output paths in pipeline scripts were given default path values instead of being required command-line arguments.
+- **Change:** Replaced `default=` path values with `required=True` for all input and output path options in `scripts/clean_validate_split.py` (`--raw-dir`, `--out-dir`, `--results-dir`) and `scripts/fit_evaluate_model.py` (`--train-path`, `--processed-train-path`, `--processed-holdout-path`, `--processed-test-path`, `--selected-features-path`, `--results-dir`, `--predictions-path`, `--model-path`), matching `scripts/download_data.py` and `scripts/eda.py`.
+- **Evidence:** Commit [`d92724b`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/d92724b2ac0c1858b1e7f9784de9102f89fe0771). Verified all 81 `pytest` tests pass.
+
+### Comment 2: Python code style (`black`)
+
+- **Feedback:** Some Python files did not follow `black` style formatting.
+- **Change:** Formatted the remaining three non-conforming files (`scripts/eda.py`, `tests/test_eda.py`, and `tests/test_fit_evaluate_model.py`) with `black`.
+- **Evidence:** Commit [`3e3b60d`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/3e3b60d2bb4cc20809823ef7680c7360fc94a4e0). Verified `black --check scripts/ src/ tests/` passes across all 23 Python files.
+
+### Comment 3: Date missing from rendered HTML report
+
+- **Feedback:** The rendered HTML report did not display a date.
+- **Change:** Added `date: today` to the YAML frontmatter of `analysis/titanic-survival-prediction.qmd`, re-rendered `analysis/titanic-survival-prediction.html`, and republished `docs/index.html`.
+- **Evidence:** Commit [`d6f07cf`](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-39-Repository/commit/d6f07cf4b2994421358568194740c53a85b3c8a5). Verified rendered HTML includes `<p class="date">December 13, 2026</p>` with zero visible code blocks and zero unresolved cross-references.
