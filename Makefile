@@ -58,7 +58,7 @@ REPORT_INPUTS := \
 all: publish
 
 # Download missing raw data while reusing the committed CSVs when present.
-$(RAW_DATA) &: scripts/download_data.py src/parse_kaggle_url.py pyproject.toml uv.lock
+$(RAW_DATA) &:
 	uv run python scripts/download_data.py \
 		--input-url https://www.kaggle.com/competitions/titanic \
 		--output-dir data/raw
