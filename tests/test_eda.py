@@ -21,13 +21,18 @@ class EDATests(unittest.TestCase):
         self.selected_path = self.temp_path / "selected_features.txt"
         self.runner = CliRunner()
         self.arguments = [
-            "--train-path", str(ROOT / "data" / "processed" / "train_split.csv"),
-            "--kaggle-test-path", str(ROOT / "data" / "raw" / "test.csv"),
+            "--train-path",
+            str(ROOT / "data" / "processed" / "train_split.csv"),
+            "--kaggle-test-path",
+            str(ROOT / "data" / "raw" / "test.csv"),
             "--processed-train-path",
             str(ROOT / "data" / "processed" / "train_processed.csv"),
-            "--output-dir", str(self.output_dir),
-            "--selected-features-path", str(self.selected_path),
-            "--seed", "522",
+            "--output-dir",
+            str(self.output_dir),
+            "--selected-features-path",
+            str(self.selected_path),
+            "--seed",
+            "522",
         ]
 
     def replace_argument(self, arguments, option, value):
@@ -80,9 +85,7 @@ class EDATests(unittest.TestCase):
         bad_path = self.temp_path / "missing_required_column.csv"
         train.drop(columns=["Name"]).to_csv(bad_path, index=False)
 
-        args = self.replace_argument(
-            self.arguments, "--train-path", bad_path
-        )
+        args = self.replace_argument(self.arguments, "--train-path", bad_path)
         result = self.runner.invoke(main, args)
 
         self.assertNotEqual(result.exit_code, 0)
@@ -94,24 +97,18 @@ class EDATests(unittest.TestCase):
         bad_path = self.temp_path / "labelled_test.csv"
         kaggle_test.to_csv(bad_path, index=False)
 
-        args = self.replace_argument(
-            self.arguments, "--kaggle-test-path", bad_path
-        )
+        args = self.replace_argument(self.arguments, "--kaggle-test-path", bad_path)
         result = self.runner.invoke(main, args)
 
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn("Kaggle test data must be unlabelled", str(result.exception))
 
     def test_missing_processed_features_are_rejected(self):
-        processed = pd.read_csv(
-            ROOT / "data" / "processed" / "train_processed.csv"
-        )
+        processed = pd.read_csv(ROOT / "data" / "processed" / "train_processed.csv")
         bad_path = self.temp_path / "missing_processed_feature.csv"
         processed.drop(columns=["Age"]).to_csv(bad_path, index=False)
 
-        args = self.replace_argument(
-            self.arguments, "--processed-train-path", bad_path
-        )
+        args = self.replace_argument(self.arguments, "--processed-train-path", bad_path)
         result = self.runner.invoke(main, args)
 
         self.assertNotEqual(result.exit_code, 0)
@@ -125,9 +122,7 @@ class EDATests(unittest.TestCase):
         bad_path = self.temp_path / "empty_training.csv"
         train.iloc[0:0].to_csv(bad_path, index=False)
 
-        args = self.replace_argument(
-            self.arguments, "--train-path", bad_path
-        )
+        args = self.replace_argument(self.arguments, "--train-path", bad_path)
         result = self.runner.invoke(main, args)
 
         self.assertNotEqual(result.exit_code, 0)
