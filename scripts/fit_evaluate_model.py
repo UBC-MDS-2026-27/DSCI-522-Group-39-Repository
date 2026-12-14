@@ -477,57 +477,49 @@ def save_coefficient_plot(coefficients: pd.DataFrame, output_path: Path) -> None
 @click.command()
 @click.option(
     "--train-path",
-    default="data/processed/train_split.csv",
-    show_default=True,
+    required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Raw development split used for fold-specific preprocessing and CV.",
 )
 @click.option(
     "--processed-train-path",
-    default="data/processed/train_processed.csv",
-    show_default=True,
+    required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Processed development split used to fit the final models.",
 )
 @click.option(
     "--processed-holdout-path",
-    default="data/processed/holdout_processed.csv",
-    show_default=True,
+    required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Processed held-out split used for independent evaluation.",
 )
 @click.option(
     "--processed-test-path",
-    default="data/processed/test_processed.csv",
-    show_default=True,
+    required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Processed unlabelled Kaggle test set used for final predictions.",
 )
 @click.option(
     "--selected-features-path",
-    default="data/processed/selected_features.txt",
-    show_default=True,
+    required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Five predictors selected by the EDA script on all development data.",
 )
 @click.option(
     "--results-dir",
-    default="results",
-    show_default=True,
+    required=True,
     type=click.Path(file_okay=False, path_type=Path),
     help="Directory for model tables and figures.",
 )
 @click.option(
     "--predictions-path",
-    default="data/processed/test_predictions.csv",
-    show_default=True,
+    required=True,
     type=click.Path(dir_okay=False, path_type=Path),
     help="Output CSV path for Kaggle test predictions.",
 )
 @click.option(
     "--model-path",
-    default="results/models/extended_logistic_regression.joblib",
-    show_default=True,
+    required=True,
     type=click.Path(dir_okay=False, path_type=Path),
     help="Output path for the fitted final model and its feature metadata.",
 )

@@ -393,24 +393,21 @@ def preprocess(df: pd.DataFrame, fill_values: dict) -> pd.DataFrame:
 @click.command()
 @click.option(
     "--raw-dir",
-    default="data/raw",
-    show_default=True,
+    required=True,
     type=click.Path(file_okay=False, path_type=Path),
     help="Directory containing raw train.csv and test.csv from download_data.py.",
 )
 @click.option(
     "--out-dir",
-    default="data/processed",
-    show_default=True,
+    required=True,
     type=click.Path(file_okay=False, path_type=Path),
     help="Directory where split and processed CSV datasets will be written.",
 )
 @click.option(
     "--results-dir",
-    default="results",
-    show_default=True,
+    required=True,
     type=click.Path(file_okay=False, path_type=Path),
-    help="Directory where preprocessing summary tables (results/tables/) are saved.",
+    help="Directory where training imputation tables (results/tables/) are saved.",
 )
 @click.option(
     "--test-size",

@@ -61,9 +61,7 @@ class FitEvaluateModelTests(unittest.TestCase):
         processed_holdout = pd.read_csv(
             ROOT / "data" / "processed" / "holdout_processed.csv"
         )
-        processed_test = pd.read_csv(
-            ROOT / "data" / "processed" / "test_processed.csv"
-        )
+        processed_test = pd.read_csv(ROOT / "data" / "processed" / "test_processed.csv")
 
         self.assertEqual(len(cv), 3)
         self.assertEqual(
@@ -127,9 +125,7 @@ class FitEvaluateModelTests(unittest.TestCase):
             processed_test["PassengerId"].tolist(),
         )
         self.assertTrue(
-            set(processed_holdout["PassengerId"]).isdisjoint(
-                predictions["PassengerId"]
-            )
+            set(processed_holdout["PassengerId"]).isdisjoint(predictions["PassengerId"])
         )
         self.assertTrue(predictions["Survived"].isin([0, 1]).all())
         self.assertTrue(predictions["PredictedProbability"].between(0, 1).all())

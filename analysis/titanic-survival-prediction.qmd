@@ -9,6 +9,7 @@ author:
     affiliation: Master of Data Science, University of British Columbia
   - name: Teeba Obaid
     affiliation: Master of Data Science, University of British Columbia
+date: today
 jupyter: python3
 bibliography: references.bib
 format:
